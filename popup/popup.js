@@ -1,4 +1,4 @@
-// prevueR popup: screens, navigation and search flow.
+// prevueR side panel: screens, navigation, search flow and prevueParty.
 
 import { getSettings, saveSettings, getHistory, getHistoryEntry, addHistory } from '../lib/storage.js';
 import { PROVIDERS, providerNeedsKey, generateSummary } from '../lib/ai.js';
@@ -6,7 +6,7 @@ import { searchVideos } from '../lib/youtube.js';
 import { getWatchedPage } from '../lib/trakt.js';
 import { detectFromActiveTab } from '../lib/autofill.js';
 import { getReviews } from '../lib/reviews.js';
-import { parseQuery, episodeCode, describe, formatDate } from '../lib/media.js';
+import { parseQuery, episodeCode, describe } from '../lib/media.js';
 import { PrevueRError } from '../lib/errors.js';
 import { firebaseConfigured } from '../lib/firebase.js';
 import {
@@ -25,11 +25,12 @@ const KEY_LINKS = {
   trakt: 'https://trakt.tv/oauth/applications',
 };
 const HISTORY_PREVIEW_ROWS = 8;
+const CLIPS_COLLAPSED = 3;
 const OPEN_COMMAND = 'open-prevuer'; // keyboard shortcut command in manifest.json
 
-// The Figma frame is 350 x 500. prevueR runs in Chrome's side panel, which the user resizes
-// by dragging its edge; the frame zooms to fit the tighter axis and stretches along the other.
-const FRAME = { w: 350, h: 500, maxScale: 2 };
+// prevueR runs in Chrome's side panel. The layout is fluid; below 350px wide (or 500px tall)
+// the whole frame zooms down so nothing gets cut off.
+const FRAME = { w: 350, h: 500 };
 
 const app = document.getElementById('app');
 const asset = (name) => `../assets/${name}`;
@@ -52,48 +53,103 @@ function openTab(url) {
   chrome.tabs.create({ url });
 }
 
-// ---------- shared fragments ----------
-const logo = (extra = '') =>
-  `<span class="logo ${extra}"><img class="logo-dot" src="${asset('logo-ellipse-dark.svg')}" alt=""><img class="logo-img" src="${asset('logo.png')}" alt=""></span>`;
+// One icon set (Material Symbols Outlined, from the connectR brand kit) at one size, in the
+// color of the text around it.
+const ic = (name, cls = '') =>
+  `<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="${asset('icons.svg')}#i-${name}"/></svg>`;
 
-const brandBar = () => `<div class="brand"><p class="brand-name">prevueR</p>${logo()}</div>`;
+// ---------- shared fragments ----------
+// The logo's triangle is transparent; on the dark theme a light disc sits behind it.
+const logo = (cls = '') =>
+  `<span class="logo ${cls}"><img class="logo-dot" src="${asset('logo-ellipse-dark.svg')}" alt=""><img class="logo-img" src="${asset('logo.png')}" alt="prevueR"></span>`;
 
 const supportFooter = () => `
   <footer class="ftr">
     <a class="support" href="mailto:${LINKS.supportEmail}" target="_blank" rel="noopener">
-      <span class="support-label">Contact Support</span>
-      <span class="support-mail"><img src="${asset('icon-email.svg')}" alt="">${LINKS.supportEmail}</span>
+      ${ic('mail')}<span>Contact support</span>
     </a>
   </footer>`;
 
-const homeButton = (cls) =>
-  `<button class="nav-home ${cls}" data-go="search" aria-label="Back to prevueSearch"><img class="ico" src="${asset('icon-home.svg')}" alt=""></button>`;
+const iconButton = (icon, attrs, label) => `<button class="icon-btn" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}</button>`;
+const backBtn = (to, label = 'Back') => iconButton('arrow_back', `data-go="${to}"`, label);
+const settingsBtn = () => iconButton('settings', 'data-go="settings"', 'Settings');
 
-const typeIcon = (type) => {
-  if (type === 'tv') return `<img class="t-tv" src="${asset('icon-tv.svg')}" alt="TV">`;
-  if (type === 'sport') return `<img class="t-sport" src="${asset('icon-sport.svg')}" alt="Sport">`;
-  return `<img class="t-movie" src="${asset('icon-movie.svg')}" alt="Movie">`;
+const topbar = ({ back, title = '', end = settingsBtn(), center = '' }) => `
+  <header class="topbar">
+    ${back ? backBtn(back) : '<span class="icon-btn-spacer"></span>'}
+    ${center || `<h1 class="topbar-title">${title}</h1>`}
+    ${end === null ? '' : end || '<span class="icon-btn-spacer"></span>'}
+  </header>`;
+
+const TYPE = {
+  movie: { icon: 'movie', label: 'Movie' },
+  tv: { icon: 'tv', label: 'Show' },
+  sport: { icon: 'stadium', label: 'Sport' },
 };
+const typeOf = (t) => TYPE[t] || TYPE.movie;
 
-function historyRow(item, idx) {
-  return `
-    <div class="hrow">
-      <div class="hrow-data">
-        ${typeIcon(item.type)}
-        <span class="c-title" title="${esc(item.title)}">${esc(item.title)}</span>
-        <span class="c-code">${esc(episodeCode(item))}</span>
-        <span class="c-date">${esc(formatDate(item.date))}</span>
-      </div>
-      <button class="btn-dark view-btn" data-view="${idx}">View</button>
-    </div>`;
+// Ticket-stub chip: prevueR's one signature detail, used for episode codes and scores.
+const stub = (label, value, attrs = '') =>
+  `<span class="stub" ${attrs}>${label ? `<span class="stub-label">${label}</span>` : ''}<span class="stub-value">${value}</span></span>`;
+
+function shortDate(ts) {
+  const d = new Date(ts);
+  if (!ts || Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
-const columnHeads = () => `
-  <div class="colheads">
-    <span class="tag col-type">Type</span>
-    <span class="tag col-title">Title</span>
-    <span class="tag col-code">S#E##</span>
-    <span class="tag col-date">Date</span>
+function dayGroup(ts) {
+  const d = new Date(ts);
+  if (!ts || Number.isNaN(d.getTime())) return 'Earlier';
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 864e5);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return 'This week';
+  return d.toLocaleDateString([], { month: 'long', year: 'numeric' });
+}
+
+// One list row per search or watched title. The whole row is the button.
+function mediaRow(item, idx, verb = 'Searched') {
+  const t = typeOf(item.type);
+  const code = episodeCode(item);
+  const meta = [t.label, code !== 'N/A' ? code : '', item.date ? `${verb} ${shortDate(item.date)}` : '']
+    .filter(Boolean).join(' · ');
+  return `
+    <li>
+      <button class="row" data-view="${idx}">
+        <span class="row-lead">${ic(t.icon)}</span>
+        <span class="row-text">
+          <span class="row-title">${esc(item.title)}</span>
+          <span class="row-meta">${esc(meta)}</span>
+        </span>
+        ${ic('chevron_right', 'row-chevron')}
+      </button>
+    </li>`;
+}
+
+function groupedRows(items, verb) {
+  let html = '';
+  let current = null;
+  items.forEach((it, i) => {
+    const g = dayGroup(it.date);
+    if (g !== current) {
+      if (current !== null) html += '</ul>';
+      html += `<h2 class="group-title">${esc(g)}</h2><ul class="list">`;
+      current = g;
+    }
+    html += mediaRow(it, i, verb);
+  });
+  return current === null ? '' : `${html}</ul>`;
+}
+
+const emptyState = (icon, title, text, action = '') => `
+  <div class="empty">
+    <span class="empty-icon">${ic(icon)}</span>
+    <p class="empty-title">${title}</p>
+    <p class="empty-text">${text}</p>
+    ${action}
   </div>`;
 
 // ---------- navigation ----------
@@ -124,7 +180,7 @@ function applyTheme() {
 function fitToPanel() {
   const w = window.innerWidth || FRAME.w;
   const h = window.innerHeight || FRAME.h;
-  const scale = Math.min(w / FRAME.w, h / FRAME.h, FRAME.maxScale);
+  const scale = Math.min(w / FRAME.w, h / FRAME.h, 1);
   const root = document.documentElement.style;
   root.setProperty('--scale', String(scale));
   root.setProperty('--frame-w', `${w / scale}px`);
@@ -137,27 +193,40 @@ function closeDialog() {
   document.querySelectorAll('.modal, .player').forEach((m) => m.remove());
 }
 
-function showError(err) {
+// Plain-language error with the way out: open settings, retry, or close.
+function showError(err, { retry } = {}) {
   closeDialog();
-  const missing = err?.kind === 'missing-key';
-  const msg = missing && /API Keys? have not been set/i.test(err.message)
-    ? 'Your API Keys have not been set<br>visit “API’s” in Settings'
+  const keys = err?.kind === 'missing-key';
+  const generic = /API Keys? have not been set/i.test(err?.message || '');
+  const title = generic ? 'Add your API keys' : keys ? 'Check your API settings' : 'That didn’t work';
+  const msg = generic
+    ? 'prevueR needs an AI key to write summaries. Add one in Settings › API keys.'
     : esc(err?.message || 'Something went wrong. Please try again.');
-  const long = msg.length > 70;
   const modal = el(`
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-m">
       <div class="dialog">
-        <p class="dialog-title" id="dlg-t">ERROR:</p>
-        <p class="dialog-msg ${long ? 'is-long' : ''}" id="dlg-m">${msg}</p>
-        <button class="dialog-btn">Visit API Settings</button>
+        <span class="dialog-icon">${ic('error')}</span>
+        <h2 class="dialog-title" id="dlg-t">${title}</h2>
+        <p class="dialog-msg" id="dlg-m">${msg}</p>
+        <div class="dialog-actions">
+          <button class="btn btn-secondary" data-action="close">Close</button>
+          ${retry
+            ? '<button class="btn btn-primary" data-action="retry">Try again</button>'
+            : '<button class="btn btn-primary" data-action="keys">Open API keys</button>'}
+        </div>
       </div>
     </div>`);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeDialog();
   });
-  $(modal, '.dialog-btn').addEventListener('click', () => go('settingsApi'));
+  $(modal, '[data-action="close"]').addEventListener('click', closeDialog);
+  $(modal, '[data-action="keys"]')?.addEventListener('click', () => go('settingsApi'));
+  $(modal, '[data-action="retry"]')?.addEventListener('click', () => {
+    closeDialog();
+    retry();
+  });
   app.firstElementChild?.appendChild(modal);
-  $(modal, '.dialog-btn').focus();
+  $(modal, '.btn-primary').focus();
 }
 
 document.addEventListener('keydown', (e) => {
@@ -167,7 +236,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ---------- in-popup YouTube player ----------
+// ---------- in-panel YouTube player ----------
 function openPlayer(video) {
   closeDialog();
   const id = encodeURIComponent(video.id);
@@ -176,14 +245,14 @@ function openPlayer(video) {
       <div class="player-box">
         <div class="player-bar">
           <p class="player-title" title="${esc(video.title)}">${esc(video.title)}</p>
-          <button class="player-close" aria-label="Close video">&times;</button>
+          <button class="icon-btn player-close" aria-label="Close video">${ic('close')}</button>
         </div>
         <iframe class="player-frame" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1"
           title="${esc(video.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <div class="player-foot">
           <span class="player-channel">${esc(video.channel)}</span>
-          <a class="btn-dark player-open" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Open on YouTube</a>
+          <a class="btn btn-secondary btn-sm" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${ic('open_in_new')}Open on YouTube</a>
         </div>
       </div>
     </div>`);
@@ -203,7 +272,7 @@ async function runSearch(media) {
     showError(new PrevueRError('Your API Keys have not been set', { kind: 'missing-key' }));
     return;
   }
-  await go('result', { media, loading: true });
+  await go('result', { media });
   const token = renderToken;
 
   const [sum, vids, revs] = await Promise.allSettled([
@@ -219,7 +288,7 @@ async function runSearch(media) {
   const screen = app.firstElementChild;
   fillSummary(screen, summary, sum.status === 'rejected');
   fillVideos(screen, videos, { failed: vids.status === 'rejected', missingKey: !settings.youtubeKey });
-  // Scores are a bonus: a failure (e.g. the shared RapidAPI quota running out) only shows on the badge.
+  // Scores are a bonus: a failure (e.g. the shared RapidAPI quota running out) only shows on the chip.
   fillReviews(screen, reviews, revs.status === 'rejected' ? revs.reason : null);
 
   if (summary || (videos && videos.length)) {
@@ -232,156 +301,174 @@ async function runSearch(media) {
       videos: videos || [],
       reviews: reviews || null,
     });
+    const saved = $(screen, '.saved-note');
+    if (saved) saved.hidden = false;
   }
   const failure = [sum, vids].find((r) => r.status === 'rejected');
-  if (failure) showError(failure.reason);
+  if (failure) showError(failure.reason, failure.reason?.kind === 'missing-key' ? {} : { retry: () => runSearch(media) });
 }
 
 function fillSummary(screen, summary, failed) {
   const card = $(screen, '.card-summary');
   const text = $(card, '.summary-text');
-  const btn = $(card, '.more-btn');
-  text.classList.remove('is-loading-text');
+  card.classList.remove('is-loading');
   if (summary) {
     text.textContent = summary;
     text.dataset.filled = '';
-    requestAnimationFrame(() => syncMoreButtons(screen));
   } else {
-    text.textContent = failed ? 'The AI summary could not be generated for this search.' : 'No summary saved for this search.';
-    btn.disabled = true;
+    text.textContent = failed ? 'The AI summary couldn’t be written for this search.' : 'No summary was saved for this search.';
+    text.classList.add('is-muted');
   }
+  requestAnimationFrame(() => syncMoreButtons(screen));
+}
+
+function videoTile(v, i, featured = false) {
+  return `
+    <a class="clip ${featured ? 'clip--featured' : ''}" data-vid="${i}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
+      <span class="clip-thumb"><img src="${esc(v.thumb)}" alt="" loading="lazy"><span class="clip-play">${ic('play_arrow')}</span></span>
+      <span class="clip-title">${esc(v.title)}</span>
+    </a>`;
 }
 
 function fillVideos(screen, videos, { failed = false, missingKey = false } = {}) {
-  const card = $(screen, '.card-trailers');
-  const gallery = $(card, '.gallery');
-  const btn = $(card, '.more-btn');
+  const section = $(screen, '.clips');
+  const grid = $(section, '.clip-grid');
+  const btn = $(section, '[data-toggle="clips"]');
   if (videos && videos.length) {
-    gallery.replaceChildren(
-      ...videos.map((v, i) =>
-        el(`<a class="vid" data-vid="${i}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener" title="${esc(v.title)}${v.channel ? ` · ${esc(v.channel)}` : ''}">
-              <img src="${esc(v.thumb)}" alt="${esc(v.title)}" loading="lazy">
-            </a>`),
-      ),
-    );
-    // Plain click plays inside the popup; Cmd/Ctrl/middle-click still opens a YouTube tab.
-    gallery.onclick = (e) => {
+    grid.innerHTML = videos.map((v, i) => videoTile(v, i, i === 0)).join('');
+    // Plain click plays inside prevueR; Cmd/Ctrl/middle-click still opens a YouTube tab.
+    grid.onclick = (e) => {
       const a = e.target.closest('[data-vid]');
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       openPlayer(videos[Number(a.dataset.vid)]);
     };
-    gallery.dataset.count = String(videos.length);
-    requestAnimationFrame(() => syncMoreButtons(screen));
+    const hidden = Math.max(0, videos.length - CLIPS_COLLAPSED);
+    btn.hidden = hidden === 0;
+    btn.dataset.more = String(hidden);
+    btn.querySelector('.lbl').textContent = `Show ${hidden} more`;
     return;
   }
-  btn.disabled = true;
-  let note = 'No trailers or clips found.';
-  if (missingKey) note = 'Add a YouTube API Key in <button data-go="settingsApi">Settings › API’s</button> to see trailers &amp; clips.';
-  else if (failed) note = 'Trailers &amp; clips could not be loaded.';
-  gallery.replaceChildren(el(`<p class="card-note">${note}</p>`));
+  btn.hidden = true;
+  let note = 'No trailers or clips found for this title.';
+  if (missingKey) note = 'Add a YouTube key in <button class="link" data-go="settingsApi">Settings › API keys</button> to see trailers and clips here.';
+  else if (failed) note = 'Trailers and clips couldn’t be loaded.';
+  grid.innerHTML = `<p class="note">${note}</p>`;
 }
 
-// Rotten Tomatoes badge in the Summary card's top-right; clicking it opens the critics' quotes.
+// Rotten Tomatoes: two stubs under the title; the consensus and quotes live in the open summary.
 function fillReviews(screen, reviews, error = null) {
-  const card = $(screen, '.card-summary');
-  const badge = $(card, '.rt-badge');
-  const panel = $(card, '.rt-reviews');
+  const scores = $(screen, '.scores');
+  const panel = $(screen, '.rt-reviews');
+  scores.classList.remove('is-loading');
   if (!reviews) {
-    badge.hidden = !error;
-    if (error) {
-      badge.innerHTML = '<span class="rt-score is-na">🍅 –</span>';
-      badge.title = `Rotten Tomatoes scores unavailable: ${error.message || 'request failed'}`;
-      badge.disabled = true;
-    }
+    scores.innerHTML = error
+      ? stub('', 'Scores unavailable', `title="Rotten Tomatoes: ${esc(error.message || 'request failed')}"`)
+      : '';
+    scores.hidden = !error;
     return;
   }
   const pct = (v) => (v == null ? '–' : `${v}%`);
-  badge.hidden = false;
-  badge.disabled = false;
-  badge.title = `Rotten Tomatoes${reviews.label ? ` (${reviews.label})` : ''}: Tomatometer ${pct(reviews.tomatometer)}, Audience ${pct(reviews.audience)}. Click for reviews.`;
-  badge.innerHTML = `
-    <span class="rt-score" aria-label="Tomatometer">🍅 ${pct(reviews.tomatometer)}</span>
-    <span class="rt-score" aria-label="Audience score">🍿 ${pct(reviews.audience)}</span>`;
-  const quotes = reviews.quotes.map((q) => `<blockquote class="rt-quote">“${esc(q.text)}”${q.critic ? `<cite>${esc(q.critic)}</cite>` : ''}</blockquote>`).join('');
+  scores.hidden = false;
+  scores.innerHTML = `
+    <button class="stub-btn" data-action="reviews" title="Rotten Tomatoes${reviews.label ? ` · ${esc(reviews.label)}` : ''}. Show the critics’ reviews">
+      ${stub('Critics', pct(reviews.tomatometer))}${stub('Audience', pct(reviews.audience))}
+    </button>`;
+  const quotes = reviews.quotes.map((q) => `<blockquote class="quote"><p>“${esc(q.text)}”</p>${q.critic ? `<cite>${esc(q.critic)}</cite>` : ''}</blockquote>`).join('');
   panel.innerHTML = `
     <h3 class="rt-heading">Rotten Tomatoes${reviews.label ? ` · ${esc(reviews.label)}` : ''}</h3>
     ${reviews.consensus ? `<p class="rt-consensus">${esc(reviews.consensus)}</p>` : ''}
     ${quotes || '<p class="rt-consensus">No critic quotes available.</p>'}`;
-  badge.onclick = () => {
+  const card = $(screen, '.card-summary');
+  $(scores, '[data-action="reviews"]').onclick = () => {
     if (!card.classList.contains('is-open')) $(card, '[data-toggle="summary"]').click();
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
-  // The quotes live in the expanded card, so there's always something to "Read More".
-  $(card, '[data-toggle="summary"]').dataset.hasReviews = '';
+  card.dataset.hasReviews = '';
   requestAnimationFrame(() => syncMoreButtons(screen));
 }
 
-// "Read More" / "View More" only enable when there's something hidden, which depends on window width.
+// "Read more" only shows when there's something hidden, which depends on the panel width.
 function syncMoreButtons(screen = app.firstElementChild) {
   if (!screen) return;
-  const text = $(screen, '.card-summary:not(.is-open) .summary-text[data-filled]');
-  if (text) {
-    const btn = $(screen, '[data-toggle="summary"]');
-    btn.disabled = text.scrollHeight <= text.clientHeight + 1 && !('hasReviews' in btn.dataset);
-  }
-  const gallery = $(screen, '.card-trailers:not(.is-open) .gallery[data-count]');
-  if (gallery) {
-    const perRow = Math.max(1, Math.floor((gallery.clientWidth + 8) / 96)); // 88px tile + 8px gap
-    $(screen, '[data-toggle="trailers"]').disabled = Number(gallery.dataset.count) <= perRow;
-  }
+  const card = $(screen, '.card-summary:not(.is-open)');
+  if (!card) return;
+  const text = $(card, '.summary-text');
+  const btn = $(card, '[data-toggle="summary"]');
+  const clipped = text.scrollHeight > text.clientHeight + 1;
+  btn.hidden = !(('filled' in text.dataset && clipped) || 'hasReviews' in card.dataset);
 }
 
-function resultCards() {
+function resultBody(media, { meta = '' } = {}) {
+  const t = typeOf(media.type);
+  const code = episodeCode(media);
   return `
-    <section class="card card-summary">
-      <h2 class="card-title">Summary</h2>
-      <button class="rt-badge" hidden></button>
-      <p class="summary-text is-loading-text">Generating your prevueR summary…</p>
-      <div class="rt-reviews"></div>
-      <button class="btn-dark more-btn" data-toggle="summary" aria-expanded="false">Read More</button>
-    </section>
-    <section class="card card-trailers">
-      <h2 class="card-title">Trailers &amp; Clips</h2>
-      <div class="gallery">
-        <span class="vid is-loading"></span><span class="vid is-loading"></span><span class="vid is-loading"></span>
-      </div>
-      <button class="btn-dark more-btn" data-toggle="trailers" aria-expanded="false">View More</button>
-    </section>`;
+    <div class="body scroll result-body">
+      <section class="title-block">
+        <p class="eyebrow">${ic(t.icon)}${media.type ? t.label : 'Preview'}${meta ? ` · ${esc(meta)}` : ''}</p>
+        <h1 class="media-title">${esc(media.title)}</h1>
+        <div class="title-stubs">
+          ${code !== 'N/A' ? stub('', esc(code)) : ''}
+          <div class="scores is-loading">${stub('Critics', '··')}${stub('Audience', '··')}</div>
+        </div>
+      </section>
+      <section class="card card-summary is-loading" aria-busy="true">
+        <h2 class="section-title">Summary</h2>
+        <p class="summary-text">Writing your summary…</p>
+        <div class="rt-reviews"></div>
+        <button class="btn btn-ghost btn-sm more-btn" data-toggle="summary" aria-expanded="false" hidden>${ic('expand_more')}<span class="lbl">Read more</span></button>
+      </section>
+      <section class="clips">
+        <h2 class="section-title">Trailers and clips</h2>
+        <div class="clip-grid">
+          <span class="clip clip--featured is-loading"><span class="clip-thumb"></span></span>
+          <span class="clip is-loading"><span class="clip-thumb"></span></span>
+          <span class="clip is-loading"><span class="clip-thumb"></span></span>
+        </div>
+        <button class="btn btn-secondary btn-block more-clips" data-toggle="clips" aria-expanded="false" hidden><span class="lbl">Show more</span></button>
+      </section>
+      <p class="saved-note" hidden>${ic('check')}Saved to <button class="link" data-go="history">History</button></p>
+    </div>`;
 }
 
 function wireResultToggles(node) {
   $(node, '[data-toggle="summary"]').addEventListener('click', (e) => {
     const card = $(node, '.card-summary');
     const open = card.classList.toggle('is-open');
-    e.currentTarget.textContent = open ? 'Read Less' : 'Read More';
+    $(e.currentTarget, '.lbl').textContent = open ? 'Show less' : 'Read more';
     e.currentTarget.setAttribute('aria-expanded', String(open));
   });
-  $(node, '[data-toggle="trailers"]').addEventListener('click', (e) => {
-    const card = $(node, '.card-trailers');
-    const open = card.classList.toggle('is-open');
-    e.currentTarget.textContent = open ? 'View Less' : 'View More';
+  $(node, '[data-toggle="clips"]').addEventListener('click', (e) => {
+    const section = $(node, '.clips');
+    const open = section.classList.toggle('is-open');
+    $(e.currentTarget, '.lbl').textContent = open ? 'Show fewer' : `Show ${e.currentTarget.dataset.more} more`;
     e.currentTarget.setAttribute('aria-expanded', String(open));
   });
 }
 
 // ---------- Home (hub) ----------
-const settingsButton = () =>
-  `<button class="home-settings" data-go="settings" aria-label="Settings"><img src="${asset('icon-settings.svg')}" alt=""></button>`;
-const backButton = (to) =>
-  `<button class="nav-back-btn hub-back" data-go="${to}" aria-label="Back"><img class="ico" src="${asset('icon-back-small.svg')}" alt=""></button>`;
-
 screens.home = async () =>
   el(`
     <main class="screen">
-      <header class="hdr">${settingsButton()}</header>
-      <div class="main hub-main">
-        ${logo('logo-hub')}
-        <p class="hub-tagline">Recap &amp; watch with friends</p>
-        <div class="home-actions">
-          <button class="pill-btn" data-go="search"><img src="${asset('icon-search.svg')}" alt=""><span class="lbl">prevueSearch</span></button>
-          <button class="home-btn" data-go="party"><img src="${asset('icon-auto-search.svg')}" alt=""><span class="lbl">prevueParty</span></button>
+      ${topbar({ end: settingsBtn() })}
+      <div class="body hub-body">
+        <div class="hub-brand">
+          ${logo('logo-hub')}
+          <h1 class="hub-name">prevueR</h1>
+          <p class="hub-tagline">Recap &amp; watch with friends</p>
         </div>
+        <nav class="choices" aria-label="Choose what to do">
+          <button class="choice choice--primary" data-go="search">
+            <span class="choice-icon">${ic('search')}</span>
+            <span class="choice-text"><span class="choice-title">prevueSearch</span><span class="choice-sub">Summaries, scores and trailers for any title</span></span>
+            ${ic('chevron_right', 'choice-chevron')}
+          </button>
+          <button class="choice" data-go="party">
+            <span class="choice-icon">${ic('celebration')}</span>
+            <span class="choice-text"><span class="choice-title">prevueParty</span><span class="choice-sub">Watch in sync and chat with friends</span></span>
+            ${ic('chevron_right', 'choice-chevron')}
+          </button>
+        </nav>
       </div>
       ${supportFooter()}
     </main>`);
@@ -396,33 +483,50 @@ async function activeTab() {
   return tab || null;
 }
 
+const STEPS = ['Name', 'Invite', 'Watch'];
+const steps = (current) => `
+  <ol class="steps" aria-label="Step ${current} of ${STEPS.length}">
+    ${STEPS.map((s, i) => {
+      const n = i + 1;
+      const state = n < current ? 'is-done' : n === current ? 'is-current' : '';
+      return `<li class="${state}" ${n === current ? 'aria-current="step"' : ''}><span class="step-dot">${n < current ? ic('check') : n}</span>${s}</li>`;
+    }).join('')}
+  </ol>`;
+
+const partyHero = (title, text) => `
+  <div class="party-hero">
+    <span class="party-badge">${ic('celebration')}</span>
+    <h1 class="page-title">${title}</h1>
+    <p class="page-text">${text}</p>
+  </div>`;
+
 screens.party = async () => {
   const active = await getActiveParty();
   if (active) return screens.partyChat({ ...active, resume: true });
   const node = el(`
     <main class="screen">
-      <header class="hdr">${backButton('home')}${settingsButton()}</header>
-      <div class="main hub-main">
-        ${logo('logo-hub')}
-        <p class="hub-tagline">Watch party with friends</p>
-        <div class="home-actions">
-          <form class="search-pill" novalidate>
-            <img src="${asset('icon-search.svg')}" alt="">
-            <input type="text" name="party" placeholder="Enter party name" aria-label="Party name" autocomplete="off" maxlength="60">
-          </form>
-          <button class="home-btn" data-action="next"><span class="lbl">Next</span></button>
-          <p class="hub-status" role="status"></p>
-        </div>
+      ${topbar({ back: 'home', title: 'prevueParty' })}
+      <div class="body scroll">
+        ${steps(1)}
+        ${partyHero('Start a watch party', 'Open the movie or show in this tab, then give your party a name.')}
+        <form class="stack" novalidate>
+          <div class="field">
+            <label class="field-label" for="f-party">Party name</label>
+            <input class="input" id="f-party" name="party" placeholder="Friday movie night" autocomplete="off" maxlength="60" autofocus>
+            <p class="field-msg" role="status"></p>
+          </div>
+          <button class="btn btn-primary btn-block" data-action="next">Next${ic('arrow_forward')}</button>
+        </form>
       </div>
-      ${supportFooter()}
     </main>`);
   const form = $(node, 'form');
-  const status = $(node, '.hub-status');
+  const status = $(node, '.field-msg');
   const btn = $(node, '[data-action="next"]');
+  const field = $(node, '.field');
   const next = async (e) => {
     e.preventDefault();
     const name = form.party.value.trim();
-    form.classList.toggle('is-invalid', !name);
+    field.classList.toggle('is-invalid', !name);
     if (!name) {
       status.textContent = 'Give your party a name first';
       form.party.focus();
@@ -430,11 +534,12 @@ screens.party = async () => {
     }
     const tab = await activeTab();
     if (!tab || !/^https?:/.test(tab.url || '')) {
-      status.textContent = 'Open the movie or show you want to watch in this tab, then press Next.';
+      field.classList.add('is-invalid');
+      status.textContent = 'Open the movie or show in this tab first, then press Next';
       return;
     }
     if (!firebaseConfigured()) {
-      showError(new PrevueRError('prevueParty isn’t set up yet: add your Firebase config in lib/config.js (see README)', { service: 'prevueParty' }));
+      showError(new PrevueRError('prevueParty isn’t set up yet. Add your Firebase config in lib/config.js (see the README).', { service: 'prevueParty' }));
       return;
     }
     btn.disabled = true;
@@ -447,12 +552,14 @@ screens.party = async () => {
     } catch (err) {
       btn.disabled = false;
       status.textContent = '';
-      showError(err);
+      showError(err, { retry: () => btn.click() });
     }
   };
   form.addEventListener('submit', next);
-  form.addEventListener('input', () => form.classList.remove('is-invalid'));
-  btn.addEventListener('click', next);
+  form.addEventListener('input', () => {
+    field.classList.remove('is-invalid');
+    status.textContent = '';
+  });
   return node;
 };
 
@@ -469,29 +576,35 @@ async function copyText(text, input) {
 screens.partyShare = async ({ id, name, link, tabId }) => {
   const node = el(`
     <main class="screen">
-      <header class="hdr">${backButton('home')}${settingsButton()}</header>
-      <div class="main hub-main">
-        ${logo('logo-hub')}
-        <p class="hub-tagline" title="${esc(name)}">Share “${esc(name)}” with friends</p>
-        <div class="home-actions">
-          <label class="search-pill link-pill">
-            <img src="${asset('icon-email.svg')}" alt="">
-            <input type="text" name="link" value="${esc(link)}" readonly aria-label="Party link">
-          </label>
-          <button class="pill-btn" data-action="copy"><span class="lbl">Copy URL</span></button>
-          <button class="home-btn" data-action="start"><img src="${asset('icon-auto-search.svg')}" alt=""><span class="lbl">Start Party Chat</span></button>
-          <p class="hub-status" role="status">Friends need prevueR installed. The link opens this page and invites them in.</p>
+      ${topbar({ back: 'home', title: 'prevueParty' })}
+      <div class="body scroll">
+        ${steps(2)}
+        ${partyHero(`Invite friends to “${esc(name)}”`, 'Friends need prevueR installed. The link opens this page and invites them in.')}
+        <div class="stack">
+          <div class="field">
+            <label class="field-label" for="f-link">Party link</label>
+            <div class="input-group">
+              <input class="input" id="f-link" name="link" value="${esc(link)}" readonly>
+              <button class="btn btn-secondary btn-sm" data-action="copy">${ic('content_copy')}<span class="lbl">Copy</span></button>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block" data-action="start">Start party chat${ic('arrow_forward')}</button>
         </div>
       </div>
-      ${supportFooter()}
     </main>`);
   const input = $(node, '[name="link"]');
   input.addEventListener('focus', () => input.select());
   $(node, '[data-action="copy"]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
     const ok = await copyText(link, input);
-    const lbl = $(e.currentTarget, '.lbl');
-    lbl.textContent = ok ? 'Copied!' : 'Press ⌘C to copy';
-    setTimeout(() => (lbl.textContent = 'Copy URL'), 1800);
+    b.classList.toggle('is-done', ok);
+    $(b, '.lbl').textContent = ok ? 'Copied' : 'Press ⌘C';
+    $(b, 'use').setAttribute('href', `${asset('icons.svg')}#i-${ok ? 'check' : 'content_copy'}`);
+    setTimeout(() => {
+      b.classList.remove('is-done');
+      $(b, '.lbl').textContent = 'Copy';
+      $(b, 'use').setAttribute('href', `${asset('icons.svg')}#i-content_copy`);
+    }, 1800);
   });
   $(node, '[data-action="start"]').addEventListener('click', () => go('partyChat', { id, name, link, tabId }));
   return node;
@@ -577,30 +690,33 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
   settings = await getSettings();
   const node = el(`
     <main class="screen chat-screen">
-      <header class="chat-hdr">
-        <button class="nav-back-btn" data-go="home" aria-label="Back to Home (stay in the party)"><img class="ico" src="${asset('icon-back-small.svg')}" alt=""></button>
+      <header class="topbar chat-hdr">
+        ${iconButton('arrow_back', 'data-go="home"', 'Back to Home (you stay in the party)')}
         <div class="chat-head">
           <p class="chat-name" title="${esc(name)}">${esc(name)}</p>
-          <p class="chat-sub"><span class="chat-members">Connecting…</span> · <span class="chat-sync">Looking for the video…</span></p>
+          <p class="chat-sub"><span class="live-dot" aria-hidden="true"></span><span class="chat-members">Connecting…</span><span class="chat-sep" aria-hidden="true">·</span><span class="chat-sync">Looking for the video…</span></p>
         </div>
-        <button class="chat-icon-btn" data-action="copy" title="Copy invite link" aria-label="Copy invite link">🔗</button>
-        <button class="chat-leave" data-action="leave">Leave</button>
+        ${iconButton('link', 'data-action="copy"', 'Copy invite link')}
+        <button class="btn btn-secondary btn-sm chat-leave" data-action="leave">${ic('logout')}Leave</button>
       </header>
-      <div class="chat-log scroll" role="log" aria-live="polite" aria-label="Party chat"></div>
+      <div class="chat-log scroll" role="log" aria-live="polite" aria-label="Party chat">
+        <p class="msg-system chat-start">You’re in ${name ? `“${esc(name)}”` : 'the party'}. Play, pause and seek on the party tab stay in sync for everyone.</p>
+      </div>
       <footer class="chat-compose">
         <div class="chat-quick" role="group" aria-label="Send a reaction">
           ${REACTIONS.map(([key, emoji]) => `<button class="chat-emoji" data-send="${key}" aria-label="Send ${emoji}">${emoji}</button>`).join('')}
         </div>
         <form class="chat-form">
-          <input name="text" maxlength="${MAX_MESSAGE}" placeholder="Message the party…" aria-label="Message" autocomplete="off">
-          <button class="chat-send" aria-label="Send">Send</button>
+          <input class="input" name="text" maxlength="${MAX_MESSAGE}" placeholder="Message the party" aria-label="Message" autocomplete="off">
+          <button class="icon-btn icon-btn--primary chat-send" aria-label="Send">${ic('send')}</button>
         </form>
       </footer>
-      <div class="chat-name-gate" hidden>
-        <form class="chat-name-card">
-          <p class="chat-name-title">What should friends call you?</p>
-          <input name="nick" maxlength="24" placeholder="Your name" aria-label="Your name" autocomplete="off" required>
-          <button class="btn-dark">Join the chat</button>
+      <div class="modal chat-name-gate" hidden>
+        <form class="dialog chat-name-card">
+          <h2 class="dialog-title">What should friends call you?</h2>
+          <p class="dialog-msg">Your name shows next to your messages.</p>
+          <input class="input" name="nick" maxlength="24" placeholder="Your name" aria-label="Your name" autocomplete="off" required>
+          <button class="btn btn-primary btn-block">Join the chat</button>
         </form>
       </div>
     </main>`);
@@ -611,7 +727,7 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
 
   const renderMsg = (m) => {
     if (m.kind === 'system') {
-      return el(`<p class="msg msg-system" data-id="${esc(m.id)}">${esc(m.text)}</p>`);
+      return el(`<p class="msg-system" data-id="${esc(m.id)}">${esc(m.text)}</p>`);
     }
     return el(`
       <div class="msg ${m.mine ? 'is-mine' : ''} ${m.kind === 'emoji' ? 'is-emoji' : ''}" data-id="${esc(m.id)}">
@@ -624,7 +740,7 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
       </div>`);
   };
   const reactionsHtml = (m) =>
-    m.reactions.map((r) => `<button class="chip ${r.mine ? 'is-mine' : ''}" data-react="${r.key}" aria-pressed="${r.mine}">${r.emoji} ${r.count}</button>`).join('');
+    m.reactions.map((r) => `<button class="chip ${r.mine ? 'is-mine' : ''}" data-react="${r.key}" aria-pressed="${r.mine}">${r.emoji} <span class="num">${r.count}</span></button>`).join('');
 
   const render = (view) => {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -644,9 +760,10 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
         }
       }
     }
-    const online = view.members.filter((x) => x.online).length;
-    $(node, '.chat-members').textContent = `${online} watching`;
-    $(node, '.chat-members').title = view.members.filter((x) => x.online).map((x) => x.name).join(', ');
+    const online = view.members.filter((x) => x.online);
+    $(node, '.chat-members').textContent = `${online.length} watching`;
+    $(node, '.chat-members').title = online.map((x) => x.name).join(', ');
+    node.classList.add('is-live');
     if (atBottom) log.scrollTop = log.scrollHeight;
   };
 
@@ -670,12 +787,20 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
     const text = form.text.value;
     if (!text.trim() || !party.session) return;
     form.text.value = '';
-    await party.session.send(text).catch(showError);
+    await party.session.send(text).catch((err) => {
+      form.text.value = text; // keep the message so it can be sent again
+      showError(err);
+    });
   });
   $(node, '[data-action="copy"]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
     const ok = await copyText(link);
-    e.currentTarget.textContent = ok ? '✓' : '🔗';
-    setTimeout(() => (e.currentTarget.textContent = '🔗'), 1500);
+    $(b, 'use').setAttribute('href', `${asset('icons.svg')}#i-${ok ? 'check' : 'link'}`);
+    b.title = ok ? 'Link copied' : 'Copy invite link';
+    setTimeout(() => {
+      $(b, 'use').setAttribute('href', `${asset('icons.svg')}#i-link`);
+      b.title = 'Copy invite link';
+    }, 1500);
   });
   $(node, '[data-action="leave"]').addEventListener('click', async () => {
     await leaveParty();
@@ -687,6 +812,7 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
   };
   party.onSync = (found) => {
     $(node, '.chat-sync').textContent = found ? 'Video synced' : 'No video on the party tab yet';
+    node.classList.toggle('is-synced', found);
   };
 
   const connect = async () => {
@@ -695,7 +821,7 @@ screens.partyChat = async ({ id, name, link, tabId }) => {
       if (party.view) render(party.view);
       form.text.focus();
     } catch (err) {
-      showError(err);
+      showError(err, { retry: connect });
     }
   };
 
@@ -745,154 +871,162 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // ---------- prevueSearch ----------
 screens.search = async () => {
+  settings = await getSettings();
+  const historyCount = (await getHistory()).length;
+  const traktReady = !!(settings.traktClientId && settings.traktUsername);
   const node = el(`
     <main class="screen">
-      <header class="hdr hdr-home">
-        ${backButton('home')}
-        ${logo('logo-center')}
-        <h1 class="home-title">prevueR</h1>
-        <p class="home-tagline">Previewing Your Favorite Movies,<br>Series &amp; TV Shows Made Easy</p>
-        ${settingsButton()}
-      </header>
-      <div class="main">
-        <div class="home-actions">
-          <form class="search-pill" role="search">
-            <img src="${asset('icon-search.svg')}" alt="">
-            <input type="search" name="q" placeholder="Enter Movie or Show Title" aria-label="Enter movie or show title" autocomplete="off">
-          </form>
-          <button class="home-btn" data-action="auto"><img src="${asset('icon-auto-search.svg')}" alt=""><span class="lbl">Auto Search</span></button>
-          <button class="home-btn" data-go="history"><img src="${asset('icon-history.svg')}" alt=""><span class="lbl">History</span></button>
-          <button class="home-btn" data-go="watched"><img src="${asset('icon-watched.svg')}" alt=""><span class="lbl">Watched</span></button>
-        </div>
+      ${topbar({ back: 'home', title: 'prevueSearch' })}
+      <div class="body scroll">
+        <form class="stack search-form" role="search" novalidate>
+          <div class="field">
+            <label class="field-label" for="f-q">What do you want to preview?</label>
+            <div class="search-field">
+              ${ic('search')}
+              <input class="input" id="f-q" type="search" name="q" placeholder="Movie, show or game" autocomplete="off" autofocus>
+            </div>
+            <p class="field-hint">Add a season and episode, like Severance S1E1</p>
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" disabled>Search</button>
+        </form>
+        <div class="or" role="separator"><span>or</span></div>
+        <button class="btn btn-secondary btn-block" data-go="create">${ic('manage_search')}Auto Search this tab</button>
+        <h2 class="group-title">Your lists</h2>
+        <ul class="list">
+          <li><button class="row" data-go="history">
+            <span class="row-lead">${ic('history')}</span>
+            <span class="row-text"><span class="row-title">History</span><span class="row-meta">${historyCount ? `${historyCount} ${historyCount === 1 ? 'search' : 'searches'}` : 'No searches yet'}</span></span>
+            ${ic('chevron_right', 'row-chevron')}
+          </button></li>
+          <li><button class="row" data-go="watched">
+            <span class="row-lead">${ic('visibility')}</span>
+            <span class="row-text"><span class="row-title">Watched</span><span class="row-meta">${traktReady ? `From Trakt · ${esc(settings.traktUsername)}` : 'Connect Trakt to see it'}</span></span>
+            ${ic('chevron_right', 'row-chevron')}
+          </button></li>
+        </ul>
       </div>
-      ${supportFooter()}
     </main>`);
-  $(node, 'form').addEventListener('submit', (e) => {
+  const form = $(node, 'form');
+  const submit = $(form, '[type="submit"]');
+  form.q.addEventListener('input', () => (submit.disabled = !form.q.value.trim()));
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const q = e.currentTarget.q.value.trim();
+    const q = form.q.value.trim();
     if (!q) return;
     const p = parseQuery(q);
     runSearch({ title: p.title || q, season: p.season, episode: p.episode, type: p.type });
   });
-  // With text in the field the Auto Search button turns into a plain Search button.
-  const form = $(node, 'form');
-  const auto = $(node, '[data-action="auto"]');
-  form.q.addEventListener('input', () => {
-    const typing = !!form.q.value.trim();
-    auto.classList.toggle('is-search', typing);
-    $(auto, '.lbl').textContent = typing ? 'Search' : 'Auto Search';
-    $(auto, 'img').src = asset(typing ? 'icon-search.svg' : 'icon-auto-search.svg');
-  });
-  auto.addEventListener('click', () => {
-    if (form.q.value.trim()) form.requestSubmit();
-    else go('create', { autofill: true });
-  });
   return node;
 };
 
-// ---------- Create Search ----------
-screens.create = async (params) => {
+// ---------- Auto Search (Create Search) ----------
+// Type comes first because it decides whether season and episode apply at all.
+screens.create = async () => {
   const node = el(`
     <main class="screen">
-      <header class="hdr">${brandBar()}</header>
-      <div class="main">
-        ${homeButton('create-nav-home')}
-        <span class="nav-title create-title"><img class="nav-ico ico" src="${asset('icon-history-small.svg')}" alt="">Create Search</span>
-        <form class="panel form-card" novalidate>
-          <button type="button" class="autofill-btn" data-action="autofill" title="Fill the form from the page you're viewing">
-            <img src="${asset('icon-autofill.svg')}" alt=""><span>Autofill Search</span>
-          </button>
-          <span class="autofill-status" role="status"></span>
-
+      ${topbar({ back: 'search', title: 'Auto Search' })}
+      <div class="body scroll">
+        <div class="autofill-bar" role="status">
+          <span class="autofill-icon">${ic('manage_search')}</span>
+          <span class="autofill-text">Reading this tab…</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="autofill">${ic('refresh')}Read again</button>
+        </div>
+        <form class="stack" novalidate>
           <div class="field field-title">
-            <span class="tag">Title</span><span class="field-req">*required</span>
-            <input class="input" name="title" placeholder=" Movie or Show Title" aria-label="Title" autocomplete="off">
-          </div>
-          <div class="field field-season">
-            <span class="tag">Season</span><span class="field-req">*required</span>
-            <input class="input" name="season" type="number" min="0" inputmode="numeric" placeholder="Season Number" aria-label="Season number">
-            <button type="button" class="na-btn" data-na="season" aria-pressed="false">N/A</button>
-          </div>
-          <div class="field field-episode">
-            <span class="tag">Episode</span><span class="field-req">*required</span>
-            <input class="input" name="episode" type="number" min="0" inputmode="numeric" placeholder="Episode Number" aria-label="Episode number">
-            <button type="button" class="na-btn" data-na="episode" aria-pressed="false">N/A</button>
+            <label class="field-label" for="f-title">Title</label>
+            <input class="input" id="f-title" name="title" placeholder="Movie, show or game" autocomplete="off">
+            <p class="field-msg"></p>
           </div>
           <div class="field field-type">
-            <span class="tag">Type</span><span class="field-req">*required</span>
-            <div class="type-options" role="group" aria-label="Media type">
-              <button type="button" class="type-opt type-opt--movie" data-type="movie" aria-pressed="false" aria-label="Movie"><img class="opt-art" src="${asset('option-movie.svg')}" alt=""><span class="opt-label">Movie</span></button>
-              <button type="button" class="type-opt type-opt--tv" data-type="tv" aria-pressed="false" aria-label="TV show"><img class="opt-art" src="${asset('option-tv.svg')}" alt=""><span class="opt-label">Show</span></button>
-              <button type="button" class="type-opt type-opt--sport" data-type="sport" aria-pressed="false" aria-label="Sport or event"><img src="${asset('icon-sport.svg')}" alt=""><span class="opt-label">Sport</span></button>
+            <span class="field-label" id="type-label">Type</span>
+            <div class="seg" role="radiogroup" aria-labelledby="type-label">
+              ${Object.entries(TYPE).map(([k, t]) => `<button type="button" class="seg-opt" role="radio" data-type="${k}" aria-checked="${k === 'movie'}">${ic(t.icon)}${t.label}</button>`).join('')}
             </div>
           </div>
-          <button type="submit" class="btn-dark form-submit">Search prevueR</button>
+          <div class="field-row" data-episode hidden>
+            <div class="field field-season">
+              <label class="field-label" for="f-season">Season</label>
+              <input class="input" id="f-season" name="season" type="number" min="0" inputmode="numeric" placeholder="All">
+            </div>
+            <div class="field field-episode">
+              <label class="field-label" for="f-episode">Episode</label>
+              <input class="input" id="f-episode" name="episode" type="number" min="0" inputmode="numeric" placeholder="All">
+            </div>
+            <p class="field-hint field-row-hint">Leave both blank to preview the whole show</p>
+            <p class="field-msg field-row-msg"></p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Search</button>
         </form>
       </div>
-      ${supportFooter()}
     </main>`);
 
   const form = $(node, 'form');
-  const status = $(node, '.autofill-status');
-  const state = { type: null };
+  const status = $(node, '.autofill-text');
+  const bar = $(node, '.autofill-bar');
+  const epRow = $(node, '[data-episode]');
+  const state = { type: 'movie' };
 
-  const setNA = (field, on) => {
-    const btn = $(form, `[data-na="${field}"]`);
-    btn.setAttribute('aria-pressed', String(on));
-    form[field].disabled = on;
-    if (on) form[field].value = '';
-    $(form, `.field-${field}`).classList.remove('is-invalid');
-  };
   const setType = (type) => {
     state.type = type;
-    $$(form, '.type-opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
-    $(form, '.field-type').classList.remove('is-invalid');
+    $$(form, '.seg-opt').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.type === type)));
+    epRow.hidden = type !== 'tv';
   };
-
-  $$(form, '[data-na]').forEach((b) =>
-    b.addEventListener('click', () => setNA(b.dataset.na, b.getAttribute('aria-pressed') !== 'true')),
-  );
-  $$(form, '.type-opt').forEach((b) => b.addEventListener('click', () => setType(b.dataset.type)));
-  form.addEventListener('input', (e) => e.target.closest('.field')?.classList.remove('is-invalid'));
+  $$(form, '.seg-opt').forEach((b) => b.addEventListener('click', () => setType(b.dataset.type)));
+  form.addEventListener('input', (e) => {
+    const f = e.target.closest('.field, .field-row');
+    f?.classList.remove('is-invalid');
+    $$(f || form, '.field-msg').forEach((m) => (m.textContent = ''));
+  });
 
   const autofill = async () => {
-    const btn = $(form, '.autofill-btn');
-    btn.classList.add('is-busy');
+    bar.classList.add('is-busy');
+    bar.classList.remove('is-empty');
     status.textContent = 'Reading this tab…';
     const media = await detectFromActiveTab();
-    btn.classList.remove('is-busy');
+    bar.classList.remove('is-busy');
     if (!media) {
-      status.textContent = 'Nothing to autofill on this tab';
+      bar.classList.add('is-empty');
+      status.textContent = 'Nothing to fill in from this tab. Type the title below.';
+      form.title.focus();
       return;
     }
     form.title.value = media.title;
-    if (media.season != null) { setNA('season', false); form.season.value = media.season; } else if (media.type && media.type !== 'tv') setNA('season', true);
-    if (media.episode != null) { setNA('episode', false); form.episode.value = media.episode; } else if (media.type && media.type !== 'tv') setNA('episode', true);
-    if (media.type) setType(media.type);
-    status.textContent = media.source === 'cache' ? 'Filled from your last detected title' : `Filled from ${media.source}`;
+    setType(media.type || (media.season != null || media.episode != null ? 'tv' : 'movie'));
+    form.season.value = media.season ?? '';
+    form.episode.value = media.episode ?? '';
+    status.textContent = media.source === 'cache' ? 'Filled in from the last title prevueR found' : `Filled in from ${media.source}`;
   };
-  $(form, '[data-action="autofill"]').addEventListener('click', autofill);
+  $(node, '[data-action="autofill"]').addEventListener('click', autofill);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const title = form.title.value.trim();
-    const read = (f) => {
-      if (form[f].disabled) return { ok: true, value: null };
+    const num = (f) => {
       const v = form[f].value.trim();
-      return { ok: /^\d+$/.test(v), value: v === '' ? null : Number(v) };
+      return v === '' ? null : Number(v);
     };
-    const season = read('season');
-    const episode = read('episode');
-    const checks = { title: !!title, season: season.ok, episode: episode.ok, type: !!state.type };
-    Object.entries(checks).forEach(([k, ok]) => $(form, `.field-${k}`).classList.toggle('is-invalid', !ok));
-    if (!Object.values(checks).every(Boolean)) {
-      status.textContent = 'Fill in the required fields, or tap N/A';
+    const tv = state.type === 'tv';
+    const season = tv ? num('season') : null;
+    const episode = tv ? num('episode') : null;
+    let ok = true;
+    if (!title) {
+      ok = false;
+      $(form, '.field-title').classList.add('is-invalid');
+      $(form, '.field-title .field-msg').textContent = 'Enter a title to search';
+    }
+    if (tv && episode != null && season == null) {
+      ok = false;
+      epRow.classList.add('is-invalid');
+      $(form, '.field-row-msg').textContent = 'Add the season for this episode';
+    }
+    if (!ok) {
+      $(form, '.is-invalid input')?.focus();
       return;
     }
-    runSearch({ title, season: season.value, episode: episode.value, type: state.type });
+    runSearch({ title, season, episode, type: state.type });
   });
 
-  if (params.autofill) setTimeout(autofill, 0);
+  setTimeout(autofill, 0);
   return node;
 };
 
@@ -900,18 +1034,15 @@ screens.create = async (params) => {
 screens.result = async ({ media }) => {
   const node = el(`
     <main class="screen">
-      <header class="hdr hdr-result">
-        ${brandBar()}
-        ${homeButton('result-home')}
-        <form class="result-pill" role="search">
-          <img src="${asset('icon-search.svg')}" alt="">
-          <input type="search" name="q" value="${esc(describe(media))}" aria-label="Search again" autocomplete="off">
-        </form>
-      </header>
-      <div class="main scroll result-main">${resultCards()}</div>
+      ${topbar({
+        back: 'search',
+        end: null,
+        center: `<form class="search-field search-field--bar" role="search">${ic('search')}<input class="input" type="search" name="q" value="${esc(describe(media))}" aria-label="Search again" autocomplete="off"></form>`,
+      })}
+      ${resultBody(media)}
     </main>`);
   wireResultToggles(node);
-  $(node, '.result-pill').addEventListener('submit', (e) => {
+  $(node, 'form').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = e.currentTarget.q.value.trim();
     if (!q) return;
@@ -928,42 +1059,32 @@ screens.past = async ({ id, from = 'history' }) => {
   if (!entry) return screens.history();
   const node = el(`
     <main class="screen">
-      <header class="hdr hdr-result">
-        ${brandBar()}
-        <div class="past-nav">
-          <button class="nav-back-btn" data-go="${from}" aria-label="Back"><img class="ico" src="${asset('icon-back-small.svg')}" alt=""></button>
-          <img class="past-ico ico" src="${asset('icon-history-nav.svg')}" alt="">
-          <span class="past-title" title="${esc(describe(entry))}">${esc(describe(entry))}</span>
-        </div>
-      </header>
-      <div class="main scroll result-main">${resultCards()}</div>
+      ${topbar({ back: from, title: 'From your History', end: iconButton('refresh', 'data-action="again"', 'Search again for fresh results') })}
+      ${resultBody(entry, { meta: `Searched ${shortDate(entry.date)}` })}
     </main>`);
   wireResultToggles(node);
   fillSummary(node, entry.summary, false);
   fillVideos(node, entry.videos, {});
   fillReviews(node, entry.reviews || null);
+  $(node, '[data-action="again"]').addEventListener('click', () =>
+    runSearch({ title: entry.title, season: entry.season, episode: entry.episode, type: entry.type }),
+  );
   return node;
 };
 
 // ---------- History (recent) ----------
 screens.history = async () => {
-  const items = (await getHistory()).slice(0, HISTORY_PREVIEW_ROWS);
+  const all = await getHistory();
+  const items = all.slice(0, HISTORY_PREVIEW_ROWS);
   const node = el(`
     <main class="screen">
-      <header class="hdr">${brandBar()}</header>
-      <div class="main">
-        ${homeButton('history-nav-home')}
-        <span class="nav-title history-title"><img class="nav-ico ico" src="${asset('icon-history-small.svg')}" alt="">History</span>
-        <section class="panel history-panel">
-          <div class="surface"></div>
-          ${columnHeads()}
-          <div class="rows">
-            ${items.length ? items.map(historyRow).join('') : '<p class="empty">Your prevueR searches will show up here.</p>'}
-          </div>
-          <button class="btn-dark full-btn" data-go="fullHistory">Full History</button>
-        </section>
+      ${topbar({ back: 'search', title: 'History' })}
+      <div class="body scroll">
+        ${items.length
+          ? `<h2 class="group-title">Recent searches</h2><ul class="list">${items.map((it, i) => mediaRow(it, i)).join('')}</ul>
+             ${all.length > items.length ? `<button class="btn btn-secondary btn-block" data-go="fullHistory">See all ${all.length} searches</button>` : ''}`
+          : emptyState('history', 'No searches yet', 'Every title you preview is saved here, with its summary and clips.', '<button class="btn btn-primary" data-go="search">Search a title</button>')}
       </div>
-      ${supportFooter()}
     </main>`);
   $$(node, '[data-view]').forEach((b) =>
     b.addEventListener('click', () => go('past', { id: items[Number(b.dataset.view)].id, from: 'history' })),
@@ -976,22 +1097,11 @@ screens.fullHistory = async () => {
   const items = await getHistory();
   const node = el(`
     <main class="screen">
-      <header class="hdr hdr-list">
-        ${brandBar()}
-        <div class="list-nav">
-          <button class="nav-back-btn" data-go="history" aria-label="Back"><img class="ico" src="${asset('icon-back-small.svg')}" alt=""></button>
-          <img class="list-ico-history ico" src="${asset('icon-history-nav.svg')}" alt="">
-          <span class="list-title">History</span>
-        </div>
-        ${columnHeads()}
-      </header>
-      <div class="main scroll list-main">
-        <div class="list-inner">
-          <div class="surface"></div>
-          <div class="rows">
-            ${items.length ? items.map(historyRow).join('') : '<p class="empty">No searches yet. Search a title from Home to start your history.</p>'}
-          </div>
-        </div>
+      ${topbar({ back: 'history', title: 'All searches' })}
+      <div class="body scroll">
+        ${items.length
+          ? groupedRows(items, 'Searched')
+          : emptyState('history', 'No searches yet', 'Search a title to start your history.', '<button class="btn btn-primary" data-go="search">Search a title</button>')}
       </div>
     </main>`);
   $$(node, '[data-view]').forEach((b) =>
@@ -1005,29 +1115,16 @@ screens.watched = async (_params, token) => {
   settings = await getSettings();
   const node = el(`
     <main class="screen">
-      <header class="hdr hdr-list">
-        ${brandBar()}
-        <div class="list-nav">
-          <button class="nav-back-btn" data-go="search" aria-label="Back"><img class="ico" src="${asset('icon-back-small.svg')}" alt=""></button>
-          <span class="list-title">
-            <span class="eye"><img class="eye-outer ico" src="${asset('icon-eye-outer.svg')}" alt=""><img class="eye-pupil ico" src="${asset('icon-eye-pupil.svg')}" alt=""></span>
-            Watched
-          </span>
-        </div>
-        ${columnHeads()}
-      </header>
-      <div class="main scroll list-main">
-        <div class="list-inner">
-          <div class="surface"></div>
-          <div class="rows"></div>
-          <p class="list-more" hidden></p>
-        </div>
+      ${topbar({ back: 'search', title: 'Watched' })}
+      <div class="body scroll watched-body">
+        <div class="watched-rows"></div>
+        <p class="list-more" role="status" hidden></p>
       </div>
     </main>`);
 
-  const rows = $(node, '.rows');
+  const rows = $(node, '.watched-rows');
   const more = $(node, '.list-more');
-  const scroller = $(node, '.list-main');
+  const scroller = $(node, '.watched-body');
   const items = [];
   let page = 0;
   let hasMore = true;
@@ -1043,10 +1140,10 @@ screens.watched = async (_params, token) => {
       if (token !== renderToken) return;
       page += 1;
       hasMore = res.hasMore;
-      const start = items.length;
       items.push(...res.items);
-      rows.insertAdjacentHTML('beforeend', res.items.map((it, i) => historyRow(it, start + i)).join(''));
-      if (!items.length) rows.innerHTML = '<p class="empty">Nothing in your Trakt watch history yet.</p>';
+      rows.innerHTML = items.length
+        ? `<p class="list-caption">Pick a title to preview it again</p>${groupedRows(items, 'Watched')}`
+        : emptyState('visibility', 'Nothing here yet', 'Titles you watch and log on Trakt show up here.');
       more.hidden = !hasMore;
       more.textContent = hasMore ? 'Scroll for more' : '';
       // keep filling until the list can scroll
@@ -1056,10 +1153,10 @@ screens.watched = async (_params, token) => {
       hasMore = false;
       more.hidden = true;
       if (err.kind === 'missing-key' && !items.length) {
-        rows.innerHTML = '<p class="empty">Connect Trakt to see what you’ve watched: add your Trakt Client ID and username in <button data-go="settingsApi">Settings › API’s</button>.</p>';
+        rows.innerHTML = emptyState('visibility', 'Connect Trakt', 'Add your Trakt Client ID and username to see what you’ve watched.', '<button class="btn btn-primary" data-go="settingsApi">Open API keys</button>');
       } else {
-        if (!items.length) rows.innerHTML = '<p class="empty">Your Trakt history couldn’t be loaded.</p>';
-        showError(err);
+        if (!items.length) rows.innerHTML = emptyState('error', 'Trakt didn’t answer', 'Your watch history couldn’t be loaded.');
+        showError(err, { retry: () => go('watched') });
       }
     } finally {
       loading = false;
@@ -1080,77 +1177,131 @@ screens.watched = async (_params, token) => {
 };
 
 // ---------- Settings ----------
-function settingsFrame({ back = 'subpage', panel, tall = false }) {
-  const backNav =
-    back === 'overview'
-      ? `<div class="settings-back-home">
-           <img class="ico" src="${asset('nav-back-home.svg')}" alt="">
-           <button class="sbh-back" data-go="home" aria-label="Back"></button>
-           <button class="sbh-home" data-go="home" aria-label="Home"></button>
-         </div>`
-      : `<button class="settings-back" data-go="settings"><img class="ico" src="${asset('icon-back.svg')}" alt=""><span>Back</span></button>`;
+function settingsFrame({ title, body, back = 'settings' }) {
   return el(`
     <main class="screen">
-      <header class="hdr">
-        ${logo('logo-center')}
-        ${backNav}
-      </header>
-      <div class="main ${tall ? 'scroll settings-main' : ''}">
-        <div class="settings-heading"><img class="ico" src="${asset('icon-settings-heading.svg')}" alt=""><span>Settings</span></div>
-        ${panel}
-      </div>
-      ${supportFooter()}
+      ${topbar({ back, title, end: '' })}
+      <div class="body scroll">${body}</div>
     </main>`);
 }
 
+function formatShortcut(s) {
+  if (!s) return '';
+  const map = { '⇧': 'Shift', '⌘': 'Cmd', '⌥': 'Option', '⌃': 'Ctrl' };
+  const parts = /[⇧⌘⌥⌃]/.test(s) ? [...s].map((c) => map[c] || c) : s.split('+');
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+const keycaps = (parts) => (parts.length ? parts.map((p) => `<kbd>${esc(p)}</kbd>`).join('') : 'Not set');
+
+async function currentShortcut() {
+  try {
+    const cmds = await chrome.commands.getAll();
+    return cmds.find((c) => c.name === OPEN_COMMAND)?.shortcut || '';
+  } catch {
+    return '';
+  }
+}
+
 screens.settings = async () => {
-  const items = [
-    ['settingsApi', 'API’s', 10],
-    ['settingsAppearance', 'Appearance', 28],
-    ['settingsPrivacy', 'Privacy', 50],
-    ['settingsShortcut', 'Shortcut', 72],
-    ['settingsSupport', 'Support &amp; FAQ', 94],
-  ];
-  return settingsFrame({
-    back: 'overview',
-    panel: `
-      <nav class="panel settings-panel" style="height:114px" aria-label="Settings">
-        ${items.map(([to, label, top]) => `<button class="menu-item" data-go="${to}" style="top:${top}px"><span>${label}</span><img src="${asset('icon-chevron-right.svg')}" alt=""></button>`).join('')}
-      </nav>`,
-  });
+  settings = await getSettings();
+  const shortcut = formatShortcut(await currentShortcut());
+  const provider = (PROVIDERS[settings.aiProvider] || PROVIDERS.localai).label.replace(' (default)', '');
+  const keyMeta = [`AI: ${provider}`, settings.youtubeKey ? 'YouTube added' : 'No YouTube key'].join(' · ');
+  const row = (to, icon, title, meta) => `
+    <li><button class="row" data-go="${to}">
+      <span class="row-lead">${ic(icon)}</span>
+      <span class="row-text"><span class="row-title">${title}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</span>
+      ${ic('chevron_right', 'row-chevron')}
+    </button></li>`;
+  let version = '';
+  try { version = chrome.runtime.getManifest().version; } catch { /* not in an extension page */ }
+  const node = el(`
+    <main class="screen">
+      ${topbar({ back: 'home', title: 'Settings', end: '' })}
+      <div class="body scroll">
+        <ul class="list">
+          ${row('settingsApi', 'key', 'API keys', esc(keyMeta))}
+          ${row('settingsAppearance', 'contrast', 'Appearance', settings.theme === 'dark' ? 'Dark' : 'Light')}
+          ${row('settingsShortcut', 'keyboard', 'Shortcut', `<span class="keys">${keycaps(shortcut)}</span>`)}
+        </ul>
+        <ul class="list">
+          ${row('settingsPrivacy', 'lock', 'Privacy', 'Keys and history stay on this device')}
+          ${row('settingsSupport', 'help', 'Support and FAQ', '')}
+        </ul>
+        <div class="about">
+          ${logo('logo-about')}
+          <p class="about-text"><span class="about-name">prevueR</span>${version ? `<span class="about-version">Version ${esc(version)}</span>` : ''}</p>
+        </div>
+      </div>
+      ${supportFooter()}
+    </main>`);
+  return node;
 };
 
-// Shared by Settings › API's and the first-launch Welcome screen. `help` adds "get a key" links.
-function apiFormHtml({ cls = '', title = 'API', submit = 'Save', help = false, skip = false } = {}) {
+// Shared by Settings › API keys and the first-launch Welcome screen. `help` adds "get a key" links.
+function apiFormHtml({ submit = 'Save', help = false, skip = false } = {}) {
   const opts = Object.entries(PROVIDERS)
     .map(([k, p]) => `<option value="${k}" ${settings.aiProvider === k ? 'selected' : ''}>${esc(p.label)}</option>`)
     .join('');
-  const link = (key, label) => (help ? `<button type="button" class="key-link" data-key-link="${key}">${label} ↗</button>` : '');
+  const link = (key, label) => (help ? `<button type="button" class="link key-link" data-key-link="${key}">${label}${ic('open_in_new')}</button>` : '');
+  const advancedOpen = !!(settings.aiBaseUrl || settings.aiModel);
   return `
-    <form class="panel settings-panel is-tall ${cls}" autocomplete="off">
-      <span class="panel-title">${title}</span>
-      <div class="settings-stack">
-        <label class="pill-label" for="f-provider">AI provider</label>
-        <select class="pill-field" id="f-provider" name="aiProvider">${opts}</select>
-        <label class="pill-label" for="f-aikey">AI key</label>
-        <input class="pill-field" id="f-aikey" name="aiKey" type="password" placeholder="Chatbot/AI API Key" value="${esc(settings.aiKey)}">
-        ${link('ai', 'Get an AI key')}
-        <label class="pill-label" for="f-base" data-show="base">Server URL</label>
-        <input class="pill-field" id="f-base" name="aiBaseUrl" data-show="base" placeholder="localhost:8080/v1" value="${esc(settings.aiBaseUrl)}">
-        <label class="pill-label" for="f-model">Model</label>
-        <input class="pill-field" id="f-model" name="aiModel" placeholder="Model (auto)" value="${esc(settings.aiModel)}">
-        <label class="pill-label" for="f-yt">YouTube</label>
-        <input class="pill-field" id="f-yt" name="youtubeKey" type="password" placeholder="Youtube API Key" value="${esc(settings.youtubeKey)}">
-        ${link('youtube', 'Get a YouTube key')}
-        <label class="pill-label" for="f-rt">Rotten Tomatoes</label>
-        <input class="pill-field" id="f-rt" name="rtKey" type="password" placeholder="Built-in (optional)" value="${esc(settings.rtKey)}">
-        <label class="pill-label" for="f-tid">Trakt${help ? ' (optional)' : ''}</label>
-        <input class="pill-field" id="f-tid" name="traktClientId" type="password" placeholder="Trakt Client ID" value="${esc(settings.traktClientId)}">
-        <input class="pill-field" id="f-tuser" name="traktUsername" placeholder="Trakt Username" aria-label="Trakt username" value="${esc(settings.traktUsername)}">
-        ${link('trakt', 'Create a Trakt app')}
-        <button type="submit" class="btn-dark">${submit}</button>
-        ${skip ? '<button type="button" class="skip-btn" data-action="skip">Skip for now</button>' : ''}
+    <form class="api-form" autocomplete="off" novalidate>
+      <fieldset class="form-group">
+        <legend class="group-title">AI summaries</legend>
+        <div class="field">
+          <label class="field-label" for="f-provider">Provider</label>
+          <div class="select-wrap"><select class="input" id="f-provider" name="aiProvider">${opts}</select>${ic('expand_more')}</div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="f-aikey">API key</label>
+          <input class="input" id="f-aikey" name="aiKey" type="password" value="${esc(settings.aiKey)}" spellcheck="false">
+          <p class="field-hint" data-ai-hint></p>
+          ${link('ai', 'Get an AI key')}
+        </div>
+        <details class="advanced" ${advancedOpen ? 'open' : ''}>
+          <summary>${ic('expand_more')}Advanced</summary>
+          <div class="field" data-show="base">
+            <label class="field-label" for="f-base">Server URL</label>
+            <input class="input" id="f-base" name="aiBaseUrl" value="${esc(settings.aiBaseUrl)}" spellcheck="false">
+          </div>
+          <div class="field">
+            <label class="field-label" for="f-model">Model</label>
+            <input class="input" id="f-model" name="aiModel" placeholder="Picked automatically" value="${esc(settings.aiModel)}" spellcheck="false">
+          </div>
+        </details>
+      </fieldset>
+      <fieldset class="form-group">
+        <legend class="group-title">Trailers and clips</legend>
+        <div class="field">
+          <label class="field-label" for="f-yt">YouTube API key</label>
+          <input class="input" id="f-yt" name="youtubeKey" type="password" value="${esc(settings.youtubeKey)}" spellcheck="false">
+          ${link('youtube', 'Get a YouTube key')}
+        </div>
+      </fieldset>
+      <fieldset class="form-group">
+        <legend class="group-title">Scores</legend>
+        <div class="field">
+          <label class="field-label" for="f-rt">Rotten Tomatoes key</label>
+          <input class="input" id="f-rt" name="rtKey" type="password" placeholder="Built in, optional" value="${esc(settings.rtKey)}" spellcheck="false">
+        </div>
+      </fieldset>
+      <fieldset class="form-group">
+        <legend class="group-title">Watched${help ? ' (optional)' : ''}</legend>
+        <div class="field">
+          <label class="field-label" for="f-tid">Trakt Client ID</label>
+          <input class="input" id="f-tid" name="traktClientId" type="password" value="${esc(settings.traktClientId)}" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="field-label" for="f-tuser">Trakt username</label>
+          <input class="input" id="f-tuser" name="traktUsername" value="${esc(settings.traktUsername)}" spellcheck="false">
+          ${link('trakt', 'Create a Trakt app')}
+        </div>
+      </fieldset>
+      <div class="form-actions">
         <p class="save-status" role="status"></p>
+        <button type="submit" class="btn btn-primary btn-block">${submit}</button>
+        ${skip ? '<button type="button" class="btn btn-ghost btn-block" data-action="skip">Skip for now</button>' : ''}
       </div>
     </form>`;
 }
@@ -1159,13 +1310,15 @@ function wireApiForm(node, onSaved) {
   const form = $(node, 'form');
   const sync = () => {
     const p = PROVIDERS[form.aiProvider.value];
-    form.aiKey.disabled = !p.needsKey;
-    form.aiKey.placeholder = p.needsKey ? 'Chatbot/AI API Key' : 'No key needed';
+    form.aiKey.placeholder = p.needsKey ? 'Paste your key' : 'Optional';
+    $(form, '[data-ai-hint]').textContent = p.needsKey
+      ? `${p.label} needs your own API key`
+      : 'Runs on your computer. No key needed unless your server asks for one.';
     const showBase = form.aiProvider.value === 'localai' || form.aiProvider.value === 'llama';
     $$(form, '[data-show="base"]').forEach((x) => (x.hidden = !showBase));
     form.aiBaseUrl.placeholder = p.base.replace(/^https?:\/\//, '');
     const aiLink = $(form, '[data-key-link="ai"]');
-    if (aiLink) aiLink.textContent = p.needsKey ? 'Get an AI key ↗' : 'Set up LocalAI ↗';
+    if (aiLink) aiLink.firstChild.textContent = p.needsKey ? 'Get an AI key' : 'Set up LocalAI';
   };
   form.aiProvider.addEventListener('change', sync);
   sync();
@@ -1180,6 +1333,7 @@ function wireApiForm(node, onSaved) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const status = $(form, '.save-status');
+    status.classList.remove('is-error', 'is-ok');
     let base = form.aiBaseUrl.value.trim();
     if (base && !/^https?:\/\//.test(base)) base = `http://${base}`;
     if (base) {
@@ -1189,12 +1343,15 @@ function wireApiForm(node, onSaved) {
         const u = new URL(base);
         pattern = `${u.protocol}//${u.hostname}/*`;
       } catch {
-        status.textContent = 'That server URL isn’t valid';
+        status.classList.add('is-error');
+        status.textContent = 'That server URL isn’t valid. Try something like localhost:8080/v1';
+        form.aiBaseUrl.focus();
         return;
       }
       const granted = await chrome.permissions.request({ origins: [pattern] }).catch(() => false);
       if (!granted) {
-        status.textContent = 'Permission for that server URL was declined';
+        status.classList.add('is-error');
+        status.textContent = 'Chrome needs permission to reach that server. Save again and allow it.';
         return;
       }
     }
@@ -1210,8 +1367,12 @@ function wireApiForm(node, onSaved) {
       onboarded: true,
     });
     form.aiBaseUrl.value = base;
-    status.textContent = 'Saved';
-    setTimeout(() => (status.textContent = ''), 2000);
+    status.classList.add('is-ok');
+    status.innerHTML = `${ic('check')}Saved`;
+    setTimeout(() => {
+      status.textContent = '';
+      status.classList.remove('is-ok');
+    }, 2400);
     onSaved?.();
   });
   return form;
@@ -1219,7 +1380,10 @@ function wireApiForm(node, onSaved) {
 
 screens.settingsApi = async () => {
   settings = await getSettings();
-  const node = settingsFrame({ tall: true, panel: apiFormHtml() });
+  const node = settingsFrame({
+    title: 'API keys',
+    body: `<p class="page-text">Keys are stored only on this device and never synced.</p>${apiFormHtml()}`,
+  });
   wireApiForm(node);
   return node;
 };
@@ -1231,13 +1395,14 @@ screens.welcome = async () => {
   settings = await getSettings();
   const node = el(`
     <main class="screen">
-      <header class="hdr">${logo('logo-center')}</header>
-      <div class="main scroll welcome-main">
-        <h1 class="welcome-title">Welcome to prevueR</h1>
-        <p class="welcome-text">Add your API keys to get AI summaries and trailers. Keys are stored only on this device, and you can change them any time in Settings › API’s.</p>
-        ${apiFormHtml({ cls: 'welcome-panel', title: 'Set up your API keys', submit: 'Save &amp; Continue', help: true, skip: true })}
+      <div class="body scroll welcome-body">
+        <div class="welcome-hero">
+          ${logo('logo-welcome')}
+          <h1 class="page-title">Set up prevueR</h1>
+          <p class="page-text">Add the keys for the parts you want. LocalAI summaries work without a key, and everything can be changed later in Settings.</p>
+        </div>
+        ${apiFormHtml({ submit: 'Save and continue', help: true, skip: true })}
       </div>
-      ${supportFooter()}
     </main>`);
   wireApiForm(node, () => go('home'));
   $(node, '[data-action="skip"]').addEventListener('click', async () => {
@@ -1249,21 +1414,25 @@ screens.welcome = async () => {
 
 screens.settingsAppearance = async () => {
   settings = await getSettings();
+  const opt = (value, icon, label) => `
+    <button class="choice choice--radio" role="radio" data-theme-set="${value}" aria-checked="${(settings.theme === 'dark') === (value === 'dark')}">
+      <span class="choice-icon">${ic(icon)}</span>
+      <span class="choice-text"><span class="choice-title">${label}</span></span>
+      <span class="radio-dot" aria-hidden="true"></span>
+    </button>`;
   const node = settingsFrame({
-    panel: `
-      <section class="panel settings-panel">
-        <span class="panel-title">Appearance</span>
-        <div class="settings-stack appearance-stack" role="group" aria-label="Theme">
-          <button class="theme-btn" data-theme-set="dark" aria-pressed="${settings.theme === 'dark'}">Dark</button>
-          <button class="theme-btn" data-theme-set="light" aria-pressed="${settings.theme !== 'dark'}">Light</button>
-        </div>
-      </section>`,
+    title: 'Appearance',
+    body: `
+      <div class="choices" role="radiogroup" aria-label="Theme">
+        ${opt('light', 'light_mode', 'Light')}
+        ${opt('dark', 'dark_mode', 'Dark')}
+      </div>`,
   });
   $$(node, '[data-theme-set]').forEach((b) =>
     b.addEventListener('click', async () => {
       settings = await saveSettings({ theme: b.dataset.themeSet });
       applyTheme();
-      $$(node, '[data-theme-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $$(node, '[data-theme-set]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
     }),
   );
   return node;
@@ -1271,53 +1440,50 @@ screens.settingsAppearance = async () => {
 
 screens.settingsPrivacy = async () => {
   const node = settingsFrame({
-    panel: `
-      <section class="panel settings-panel privacy-panel">
-        <span class="panel-title">Privacy</span>
-        <div class="settings-stack"><button class="btn-dark" data-link="privacy">Read Privacy Policy</button></div>
-      </section>`,
+    title: 'Privacy',
+    body: `
+      <div class="card prose">
+        <p>Your API keys, search history and settings are stored only in Chrome on this device.</p>
+        <p>When you search, the title goes to the AI provider you picked, to YouTube for clips and to Rotten Tomatoes for scores. Watched reads your public Trakt history.</p>
+      </div>
+      <button class="btn btn-secondary btn-block" data-link="privacy">${ic('open_in_new')}Read the privacy policy</button>`,
   });
   $(node, '[data-link]').addEventListener('click', () => openTab(LINKS.privacy));
   return node;
 };
 
-function formatShortcut(s) {
-  if (!s) return 'Not set';
-  const map = { '⇧': 'shift', '⌘': 'cmd', '⌥': 'option', '⌃': 'ctrl' };
-  const parts = /[⇧⌘⌥⌃]/.test(s) ? [...s].map((c) => map[c] || c) : s.split('+');
-  return parts.map((p) => p.trim().toLowerCase()).join(' + ');
-}
-
 screens.settingsShortcut = async () => {
-  let shortcut = '';
-  try {
-    const cmds = await chrome.commands.getAll();
-    shortcut = cmds.find((c) => c.name === OPEN_COMMAND)?.shortcut || '';
-  } catch { /* commands API unavailable */ }
+  const shortcut = formatShortcut(await currentShortcut());
   const node = settingsFrame({
-    panel: `
-      <section class="panel settings-panel shortcut-panel">
-        <span class="panel-title">Shortcut</span>
-        <div class="settings-stack">
-          <button class="shortcut-pill" title="Change in Chrome’s keyboard shortcuts">${esc(formatShortcut(shortcut))}</button>
-          <p class="shortcut-hint">Tap to change it</p>
-        </div>
-      </section>`,
+    title: 'Shortcut',
+    body: `
+      <div class="card shortcut-card">
+        <p class="field-label">Open prevueR</p>
+        <p class="keys keys--lg">${keycaps(shortcut)}</p>
+      </div>
+      <button class="btn btn-secondary btn-block" data-link="shortcuts">${ic('open_in_new')}Change in Chrome</button>
+      <p class="field-hint center">Chrome keeps extension shortcuts on its own settings page</p>`,
   });
-  $(node, '.shortcut-pill').addEventListener('click', () => openTab(LINKS.shortcuts));
+  $(node, '[data-link]').addEventListener('click', () => openTab(LINKS.shortcuts));
   return node;
 };
 
 screens.settingsSupport = async () => {
   const node = settingsFrame({
-    panel: `
-      <section class="panel settings-panel support-panel">
-        <span class="panel-title">Support &amp; FAQ</span>
-        <div class="settings-stack">
-          <button class="btn-dark" data-link="support">Support</button>
-          <button class="btn-dark" data-link="faq">FAQ</button>
-        </div>
-      </section>`,
+    title: 'Support and FAQ',
+    body: `
+      <ul class="list">
+        <li><button class="row" data-link="support">
+          <span class="row-lead">${ic('mail')}</span>
+          <span class="row-text"><span class="row-title">Email support</span><span class="row-meta">${LINKS.supportEmail}</span></span>
+          ${ic('open_in_new', 'row-chevron')}
+        </button></li>
+        <li><button class="row" data-link="faq">
+          <span class="row-lead">${ic('help')}</span>
+          <span class="row-text"><span class="row-title">FAQ</span><span class="row-meta">Answers to common questions</span></span>
+          ${ic('open_in_new', 'row-chevron')}
+        </button></li>
+      </ul>`,
   });
   $(node, '[data-link="support"]').addEventListener('click', () => openTab(`mailto:${LINKS.supportEmail}`));
   $(node, '[data-link="faq"]').addEventListener('click', () => openTab(LINKS.faq));
