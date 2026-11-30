@@ -10,76 +10,78 @@
 <meta property="og:description" content="Spoiler-free summaries, scores and trailers, plus watch parties, in Chrome’s side panel. Join the waitlist.">
 <meta property="og:image" content="assets/share.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1b1b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#faf8f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000005" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="preload" href="fonts/Poppins-SemiBold.woff" as="font" type="font/woff" crossorigin>
-<link rel="preload" href="fonts/Mulish.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/Inter.woff" as="font" type="font/woff" crossorigin>
 <style>
 /* prevueR waitlist page. Same system as the extension: brand black, white and lavender;
-   Poppins SemiBold for headings, Mulish for text, Inter for figures; Material Symbols icons;
+   Poppins SemiBold for headings, Inter for everything else; Material Symbols icons;
    ticket-stub chips as the one signature detail. 4px spacing grid. */
 @font-face { font-family: 'Poppins'; font-weight: 600; font-display: swap; src: url('fonts/Poppins-SemiBold.woff') format('woff'); }
-@font-face { font-family: 'Mulish'; font-weight: 400 700; font-display: swap; src: url('fonts/Mulish.woff') format('woff'); }
 @font-face { font-family: 'Inter'; font-weight: 400 600; font-display: swap; src: url('fonts/Inter.woff') format('woff'); }
 
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --surface: #f9f9ff;
-  --raised: #f3f3ff;
-  --hover: #ebebf7;
-  --line: rgba(27, 27, 27, 0.08);
-  --line-strong: rgba(27, 27, 27, 0.16);
-  --text: #1b1b1b;
-  --text-2: #5f5f64;
-  --text-3: #75757a;
-  --primary: #000000;
-  --on-primary: #ffffff;
-  --primary-hover: #2b2b2b;
-  --ok: #15803d;
-  --danger: #c4312b;
-  --shot-shadow: 0 24px 48px rgba(17, 17, 40, 0.12), 0 2px 6px rgba(17, 17, 40, 0.06);
+  --bg: #faf8f2;
+  --surface: #ffffff;
+  --raised: #f0ede8;
+  --hover: #e6e2dc;
+  --line: rgba(0, 0, 5, 0.1);
+  --line-strong: rgba(0, 0, 5, 0.22);
+  --text: #000005;
+  --text-2: #585758;
+  --text-3: #6f6f71;
+  --primary: #4a6dfa;
+  --on-primary: #000005;
+  --primary-hover: #6584fb;
+  --ok: #17734a;
+  --danger: #b3301f;
+  --shot-shadow: 0 24px 48px rgba(0, 0, 5, 0.12), 0 2px 6px rgba(0, 0, 5, 0.06);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --font-ui: 'Mulish', system-ui, sans-serif;
-  --font-head: 'Poppins', 'Mulish', sans-serif;
+  --link: #2b49c9;
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-head: 'Poppins', 'Inter', sans-serif;
   --font-num: 'Inter', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #1b1b1b;
-    --surface: #222224;
-    --raised: #2c2c2f;
-    --hover: #353539;
-    --line: rgba(255, 255, 255, 0.08);
-    --line-strong: rgba(255, 255, 255, 0.16);
-    --text: #ededed;
-    --text-2: #c3c3c3;
-    --text-3: #9b9ba1;
-    --primary: #f3f3ff;
-    --on-primary: #1b1b1b;
-    --primary-hover: #ffffff;
-    --ok: #4cc38a;
-    --danger: #ef6b66;
-    --shot-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+    --bg: #000005;
+    --surface: #1d1d21;
+    --raised: #26262c;
+    --hover: #313036;
+    --line: rgba(250, 248, 242, 0.12);
+    --line-strong: rgba(250, 248, 242, 0.24);
+    --text: #faf8f2;
+    --text-2: #b0aeac;
+    --text-3: #8f8d8c;
+    --primary: #4a6dfa;
+    --on-primary: #000005;
+    --primary-hover: #6584fb;
+    --ok: #6fd9a4;
+    --danger: #ff8a7a;
+    --link: #9db0ff;
+    --shot-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
   }
 }
 :root[data-theme='dark'] {
-    --bg: #1b1b1b;
-    --surface: #222224;
-    --raised: #2c2c2f;
-    --hover: #353539;
-    --line: rgba(255, 255, 255, 0.08);
-    --line-strong: rgba(255, 255, 255, 0.16);
-    --text: #ededed;
-    --text-2: #c3c3c3;
-    --text-3: #9b9ba1;
-    --primary: #f3f3ff;
-    --on-primary: #1b1b1b;
-    --primary-hover: #ffffff;
-    --ok: #4cc38a;
-    --danger: #ef6b66;
-    --shot-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+    --bg: #000005;
+    --surface: #1d1d21;
+    --raised: #26262c;
+    --hover: #313036;
+    --line: rgba(250, 248, 242, 0.12);
+    --line-strong: rgba(250, 248, 242, 0.24);
+    --text: #faf8f2;
+    --text-2: #b0aeac;
+    --text-3: #8f8d8c;
+    --primary: #4a6dfa;
+    --on-primary: #000005;
+    --primary-hover: #6584fb;
+    --ok: #6fd9a4;
+    --danger: #ff8a7a;
+    --link: #9db0ff;
+    --shot-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
@@ -105,29 +107,41 @@ button, input { font: inherit; color: inherit; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 22px/1 var(--font-head); letter-spacing: -0.01em; }
 .logo { position: relative; display: block; flex: none; width: 34px; height: 34px; }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.logo::before { content: ''; position: absolute; left: 18%; top: 14%; width: 64%; height: 70%; border-radius: 50%; background: #fff; opacity: 0; }
+.logo::before { content: ''; position: absolute; left: 18%; top: 14%; width: 64%; height: 70%; border-radius: 50%; background: #faf8f2; opacity: 0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .logo::before { opacity: 1; } }
 :root[data-theme='dark'] .logo::before { opacity: 1; }
-.nav { display: flex; gap: 4px; margin-left: auto; }
-.nav a { padding: 8px 12px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; color: var(--text-2); }
-.nav a:hover { color: var(--text); background: var(--raised); }
-@media (max-width: 760px) { .nav { display: none; } .site-hdr .btn { margin-left: auto; } }
+.nav { display: flex; gap: 4px; margin: 0 auto; padding: 4px; border-radius: 999px; background: var(--raised); }
+.nav a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; text-decoration: none; font-size: 15px; font-weight: 600; color: var(--text-2); white-space: nowrap; transition: background-color 140ms var(--ease), color 140ms var(--ease); }
+.nav a .icon { width: 18px; height: 18px; }
+.nav a:hover { color: var(--text); }
+.nav a[aria-current='true'] { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+/* Phones: the tabs stay, on their own row under the logo, so every section is one tap away. */
+@media (max-width: 860px) {
+  .site-hdr .wrap { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; gap: 10px 16px; }
+  .site-hdr .btn { margin-left: auto; }
+  .nav { order: 3; width: 100%; margin: 0; }
+  .nav a { flex: 1; justify-content: center; height: 44px; padding: 0 8px; font-size: 14px; }
+  .nav a .icon { display: none; }
+  .nav .long { display: none; }
+}
+section[id] { scroll-margin-top: 84px; }
+@media (max-width: 860px) { section[id] { scroll-margin-top: 132px; } }
 
 /* ---------- Buttons and fields ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border: 0; border-radius: 12px; font: 700 16px/1 var(--font-ui); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 140ms var(--ease), transform 140ms var(--ease); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 24px; border: 0; border-radius: 999px; font: 600 16px/1 var(--font-ui); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 140ms var(--ease), transform 140ms var(--ease); }
 .btn:active { transform: scale(0.98); }
 .btn .icon { width: 20px; height: 20px; }
 .btn-primary { background: var(--primary); color: var(--on-primary); }
 .btn-primary:hover { background: var(--primary-hover); }
-.btn-secondary { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.btn-secondary:hover { background: var(--hover); }
+.btn-secondary { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.btn-secondary:hover { background: var(--raised); box-shadow: inset 0 0 0 1px var(--text); }
 .btn-sm { height: 40px; padding: 0 16px; font-size: 15px; }
 .btn:disabled { opacity: 0.6; cursor: default; }
 
 .waitlist { width: 100%; max-width: 480px; }
 .waitlist-row { display: flex; gap: 8px; }
 .waitlist input {
-  flex: 1; min-width: 0; height: 52px; padding: 0 16px; border: 0; border-radius: 12px; outline: 0;
+  flex: 1; min-width: 0; height: 52px; padding: 0 20px; border: 0; border-radius: 999px; outline: 0;
   background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 17px;
   transition: box-shadow 140ms var(--ease), background-color 140ms var(--ease);
 }
@@ -153,7 +167,7 @@ button, input { font: inherit; color: inherit; }
   -webkit-mask: radial-gradient(circle 5px at 0 50%, transparent 4.5px, #000 5px) left / 51% 100% no-repeat, radial-gradient(circle 5px at 100% 50%, transparent 4.5px, #000 5px) right / 51% 100% no-repeat;
   mask: radial-gradient(circle 5px at 0 50%, transparent 4.5px, #000 5px) left / 51% 100% no-repeat, radial-gradient(circle 5px at 100% 50%, transparent 4.5px, #000 5px) right / 51% 100% no-repeat;
 }
-.stub b { margin-right: 10px; padding-right: 10px; border-right: 1px dashed var(--line-strong); color: var(--text); font-weight: 700; }
+.stub b { margin-right: 10px; padding-right: 10px; border-right: 1px dashed var(--line-strong); color: var(--text); font-weight: 600; }
 
 /* ---------- Hero ---------- */
 .hero { padding: 56px 0 96px; }
@@ -177,7 +191,7 @@ button, input { font: inherit; color: inherit; }
 /* ---------- Sections ---------- */
 .section { padding: 96px 0; }
 .section + .section { border-top: 1px solid var(--line); }
-.eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 700 14px/20px var(--font-ui); letter-spacing: 0.02em; color: var(--text-2); }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 14px/20px var(--font-ui); letter-spacing: 0.02em; color: var(--text-2); }
 .eyebrow .icon { width: 20px; height: 20px; }
 .section h2 { margin-top: 12px; font: 600 clamp(30px, 3.6vw, 42px)/1.15 var(--font-head); letter-spacing: -0.02em; text-wrap: balance; }
 .section-lead { margin-top: 16px; max-width: 560px; font-size: 18px; color: var(--text-2); }
@@ -190,20 +204,20 @@ button, input { font: inherit; color: inherit; }
 .features { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 32px; margin-top: 40px; }
 .feature { display: flex; flex-direction: column; gap: 6px; }
 .feature-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-.feature h3 { font: 700 18px/1.35 var(--font-ui); }
+.feature h3 { font: 600 18px/1.35 var(--font-ui); }
 .feature p { font-size: 16px; line-height: 1.6; color: var(--text-2); }
 @media (max-width: 560px) { .features { grid-template-columns: 1fr; } }
 
 .party-points { display: flex; flex-direction: column; gap: 20px; margin-top: 36px; }
 .party-points li { display: flex; gap: 16px; }
-.party-points h3 { font: 700 18px/1.35 var(--font-ui); }
+.party-points h3 { font: 600 18px/1.35 var(--font-ui); }
 .party-points p { font-size: 16px; color: var(--text-2); }
 
 /* How it works */
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; counter-reset: step; }
 .step { padding: 24px; border-radius: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .step-num { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font: 600 15px/1 var(--font-num); }
-.step h3 { margin-top: 16px; font: 700 18px/1.35 var(--font-ui); }
+.step h3 { margin-top: 16px; font: 600 18px/1.35 var(--font-ui); }
 .step p { margin-top: 6px; font-size: 16px; color: var(--text-2); }
 .keys { display: inline-flex; gap: 4px; vertical-align: middle; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -2px 0 var(--line-strong); font: 500 14px/1 var(--font-num); color: var(--text); }
@@ -220,7 +234,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* FAQ */
 .faq { margin-top: 32px; max-width: 760px; border-top: 1px solid var(--line); }
 .faq details { border-bottom: 1px solid var(--line); }
-.faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 16px 4px; cursor: pointer; list-style: none; font: 700 18px/1.4 var(--font-ui); }
+.faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 16px 4px; cursor: pointer; list-style: none; font: 600 18px/1.4 var(--font-ui); }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary .icon { color: var(--text-3); transition: transform 200ms var(--ease); }
 .faq details[open] summary .icon { transform: rotate(180deg); }
@@ -235,6 +249,30 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .cta .section-lead { margin-left: auto; margin-right: auto; }
 .cta .waitlist, .cta .launch-actions { margin-top: 32px; text-align: left; }
 .cta .launch-actions { justify-content: center; }
+
+/* Mobile app and developer sections */
+.section-cta { margin-top: 36px; }
+.phones { display: flex; justify-content: center; align-items: flex-start; gap: 20px; }
+.split .phones .shot { width: min(250px, 46%); margin: 0; border-radius: 28px; }
+.phones .shot:first-child { margin-top: 56px; }
+@media (max-width: 520px) { .phones .shot:first-child { display: none; } .split .phones .shot { width: min(300px, 100%); } }
+.dev-steps { margin-top: 32px; display: grid; gap: 16px; counter-reset: dev; max-width: 520px; }
+.dev-steps li { position: relative; padding-left: 44px; color: var(--text-2); counter-increment: dev; }
+.dev-steps li::before { content: counter(dev); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-strong); display: flex; align-items: center; justify-content: center; font: 600 14px/1 var(--font-num); color: var(--text); }
+.dev-steps b { color: var(--text); font-weight: 600; }
+code { font: 500 0.92em/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.dev-steps code { padding: 2px 6px; border-radius: 6px; background: var(--raised); color: var(--text); }
+.code-card { border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.code-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--line); font: 600 14px/1 var(--font-ui); color: var(--text-2); }
+.copy-btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: 600 14px/1 var(--font-ui); color: var(--text); cursor: pointer; }
+.copy-btn:hover { background: var(--raised); }
+.copy-btn .icon { width: 18px; height: 18px; }
+.copy-btn.is-done { color: var(--ok); }
+.code-card pre { margin: 0; padding: 20px; overflow-x: auto; font-size: 15px; color: var(--text); }
+.code-notes { display: grid; gap: 10px; padding: 0 20px 20px; font-size: 15px; color: var(--text-2); }
+.code-notes li { display: flex; gap: 10px; align-items: flex-start; }
+.code-notes .icon { width: 20px; height: 20px; margin-top: 2px; color: var(--ok); }
+.faq details p a, .waitlist-note a { color: var(--link); }
 
 /* Footer */
 .site-ftr { padding: 32px 0 48px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text-3); }
@@ -260,6 +298,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 <symbol id="i-link" viewBox="0 0 960 960"><path d="M440 680H280Q197 680 138.5 621.5Q80 563 80.0 480.0Q80 397 138.5 338.5Q197 280 280 280H440V360H280Q230 360 195.0 395.0Q160 430 160.0 480.0Q160 530 195.0 565.0Q230 600 280 600H440ZM320 520V440H640V520ZM520 680V600H680Q730 600 765.0 565.0Q800 530 800.0 480.0Q800 430 765.0 395.0Q730 360 680 360H520V280H680Q763 280 821.5 338.5Q880 397 880.0 480.0Q880 563 821.5 621.5Q763 680 680 680Z"/></symbol>
 <symbol id="i-lock" viewBox="0 0 960 960"><path d="M240 880Q207 880 183.5 856.5Q160 833 160 800V400Q160 367 183.5 343.5Q207 320 240 320H280V240Q280 157 338.5 98.5Q397 40 480.0 40.0Q563 40 621.5 98.5Q680 157 680 240V320H720Q753 320 776.5 343.5Q800 367 800 400V800Q800 833 776.5 856.5Q753 880 720 880ZM240 800H720Q720 800 720.0 800.0Q720 800 720 800V400Q720 400 720.0 400.0Q720 400 720 400H240Q240 400 240.0 400.0Q240 400 240 400V800Q240 800 240.0 800.0Q240 800 240 800ZM560 600Q560 567 536.5 543.5Q513 520 480.0 520.0Q447 520 423.5 543.5Q400 567 400 600Q400 633 423.5 656.5Q447 680 480.0 680.0Q513 680 536.5 656.5Q560 633 560 600ZM360 320H600V240Q600 190 565.0 155.0Q530 120 480.0 120.0Q430 120 395.0 155.0Q360 190 360 240ZM240 800Q240 800 240.0 800.0Q240 800 240 800V400Q240 400 240.0 400.0Q240 400 240 400Q240 400 240.0 400.0Q240 400 240 400V800Q240 800 240.0 800.0Q240 800 240 800Z"/></symbol>
 <symbol id="i-keyboard" viewBox="0 0 960 960"><path d="M160 760Q127 760 103.5 736.5Q80 713 80 680V280Q80 247 103.5 223.5Q127 200 160 200H800Q833 200 856.5 223.5Q880 247 880 280V680Q880 713 856.5 736.5Q833 760 800 760ZM160 680H800Q800 680 800.0 680.0Q800 680 800 680V280Q800 280 800.0 280.0Q800 280 800 280H160Q160 280 160.0 280.0Q160 280 160 280V680Q160 680 160.0 680.0Q160 680 160 680ZM320 640H640V560H320ZM200 520H280V440H200ZM320 520H400V440H320ZM440 520H520V440H440ZM560 520H640V440H560ZM680 520H760V440H680ZM200 400H280V320H200ZM320 400H400V320H320ZM440 400H520V320H440ZM560 400H640V320H560ZM680 400H760V320H680ZM160 680Q160 680 160.0 680.0Q160 680 160 680V280Q160 280 160.0 280.0Q160 280 160 280Q160 280 160.0 280.0Q160 280 160 280V680Q160 680 160.0 680.0Q160 680 160 680Z"/></symbol>
+<symbol id="i-smartphone" viewBox="0 0 960 960"><path d="M280 920Q247 920 223.5 896.5Q200 873 200 840V120Q200 87 223.5 63.500Q247 40 280 40H680Q713 40 736.5 63.500Q760 87 760 120V840Q760 873 736.5 896.5Q713 920 680 920ZM280 800V840Q280 840 280 840Q280 840 280 840H680Q680 840 680 840Q680 840 680 840V800ZM280 720H680V240H280ZM280 160H680V120Q680 120 680 120Q680 120 680 120H280Q280 120 280 120Q280 120 280 120Z"/></symbol>
+<symbol id="i-content_copy" viewBox="0 0 960 960"><path d="M360 720Q327 720 303.5 696.5Q280 673 280 640V160Q280 127 303.5 103.5Q327 80 360 80H720Q753 80 776.5 103.5Q800 127 800 160V640Q800 673 776.5 696.5Q753 720 720 720ZM360 640H720V160H360ZM200 880Q167 880 143.5 856.5Q120 833 120 800V240H200V800H640V880Z"/></symbol>
 <symbol id="i-check" viewBox="0 0 960 960"><path d="M382 720 154 492 211 435 382 606 749 239 806 296Z"/></symbol>
 <symbol id="i-arrow_forward" viewBox="0 0 960 960"><path d="M647 520H160V440H647L423 216L480 160L800 480L480 800L423 744Z"/></symbol>
 <symbol id="i-expand_more" viewBox="0 0 960 960"><path d="M480 615 240 375 296 319 480 503 664 319 720 375Z"/></symbol>
@@ -275,10 +315,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 <header class="site-hdr">
   <div class="wrap">
     <a class="brand" href="#top" aria-label="prevueR home"><span class="logo"><img src="assets/logo.png" alt="" width="34" height="34"></span>prevueR</a>
-    <nav class="nav" aria-label="Sections">
-      <a href="#search">Features</a>
-      <a href="#vueparty">vueParty</a>
-      <a href="#faq">FAQ</a>
+    <nav class="nav" aria-label="Products">
+      <a href="#extension"><svg class="icon" aria-hidden="true"><use href="#i-extension"/></svg><span><span class="long">Chrome </span>Extension</span></a>
+      <a href="#mobile"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"/></svg><span>Mobile App</span></a>
+      <a href="#developers"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg><span><span class="long">For </span>Developers</span></a>
     </nav>
     <a class="btn btn-primary btn-sm" href="#join" data-cta>Join the waitlist</a>
   </div>
@@ -313,10 +353,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
     </div>
   </section>
 
-  <section class="section" id="search">
+  <section class="section" id="extension">
     <div class="wrap split">
       <div>
-        <span class="eyebrow"><svg class="icon"><use href="#i-search"/></svg>prevueSearch</span>
+        <span class="eyebrow"><svg class="icon"><use href="#i-extension"/></svg>Chrome Extension · prevueSearch</span>
         <h2>Everything you need to decide, in one panel.</h2>
         <p class="section-lead">Search a title, or let prevueR read the page you’re on. The answer opens beside what you were doing, not in another tab.</p>
         <ul class="features">
@@ -406,6 +446,68 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
     </div>
   </section>
 
+  <section class="section" id="mobile">
+    <div class="wrap split">
+      <div>
+        <span class="eyebrow"><svg class="icon"><use href="#i-smartphone"/></svg>Mobile App · in the works</span>
+        <h2>connectR TV: prevueR in your pocket.</h2>
+        <p class="section-lead">The mobile app brings your streaming services, prevues and watch parties into one place. It’s in design now, and the waitlist hears first.</p>
+        <ul class="features">
+          <li class="feature">
+            <span class="feature-icon"><svg class="icon"><use href="#i-link"/></svg></span>
+            <h3>Every service, one list</h3>
+            <p>Link your streaming services once and see your watchlists and Continue Watching together.</p>
+          </li>
+          <li class="feature">
+            <span class="feature-icon"><svg class="icon"><use href="#i-search"/></svg></span>
+            <h3>prevueSearch built in</h3>
+            <p>The same spoiler-free summaries, critic and fan scores and trailers for films, shows and sports.</p>
+          </li>
+          <li class="feature">
+            <span class="feature-icon"><svg class="icon"><use href="#i-celebration"/></svg></span>
+            <h3>Parties with friends</h3>
+            <p>Add friends, save your group, and watch in sync with chat. Everyone plays from their own account.</p>
+          </li>
+          <li class="feature">
+            <span class="feature-icon"><svg class="icon"><use href="#i-history"/></svg></span>
+            <h3>Your watch history</h3>
+            <p>What you’ve watched across services, with a prevue of the next episode one tap away.</p>
+          </li>
+        </ul>
+        <p class="section-cta"><a class="btn btn-primary" href="#join">Get told when it launches</a></p>
+      </div>
+      <div class="phones">
+        <figure class="shot"><picture><source srcset="assets/app-party-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/app-party.webp" alt="" width="390" height="844" loading="lazy"></picture></figure>
+        <figure class="shot"><picture><source srcset="assets/app-home-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/app-home.webp" alt="Design preview of the connectR TV home screen: continue watching, a live party with friends, and a combined watchlist." width="390" height="844" loading="lazy"></picture></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="developers">
+    <div class="wrap split split--flip">
+      <div>
+        <span class="eyebrow"><svg class="icon"><use href="#i-code"/></svg>For Developers</span>
+        <h2>The extension’s code is on GitHub.</h2>
+        <p class="section-lead">Clone it, load it into Chrome and bring your own keys. No build step, no framework: plain HTML, CSS and JavaScript.</p>
+        <ol class="dev-steps">
+          <li><b>Clone the repo.</b> Copy the command and run it in a terminal.</li>
+          <li><b>Load it.</b> Open <code>chrome://extensions</code>, turn on Developer mode and choose Load unpacked.</li>
+          <li><b>Add keys in Settings.</b> LocalAI works with no key. A YouTube Data API key turns on trailers.</li>
+        </ol>
+        <p class="section-cta"><a class="btn btn-secondary" data-link="github-btn" href="https://github.com/caydencolasse/prevuer"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>View on GitHub</a></p>
+      </div>
+      <div class="code-card">
+        <div class="code-head"><span>Terminal</span><button type="button" class="copy-btn" data-copy="git clone https://github.com/caydencolasse/prevuer.git"><svg class="icon" aria-hidden="true"><use href="#i-content_copy"/></svg><span>Copy</span></button></div>
+        <pre><code>git clone https://github.com/caydencolasse/prevuer.git</code></pre>
+        <ul class="code-notes">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Manifest V3, Chrome side panel</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>LocalAI, OpenAI, Claude, Gemini or Llama for summaries</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Keys stay in Chrome on your machine</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <section class="section">
     <div class="wrap">
       <div class="privacy">
@@ -426,6 +528,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
         <details>
           <summary>When can I get prevueR?<svg class="icon" aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>We’re putting the finishing touches on it now. Everyone on the waitlist gets an email the day it’s ready to install.</p>
+        </details>
+        <details>
+          <summary>Is there a mobile app?<svg class="icon" aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Not yet. connectR TV, the mobile version, is being designed now. Join the waitlist and we’ll email you when it’s ready.</p>
         </details>
         <details>
           <summary>Which browsers does it work in?<svg class="icon" aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
@@ -487,7 +593,7 @@ const CONFIG = {
   brevoFormUrl: '',
   // At launch, set these and every waitlist form turns into "Add to Chrome" and "View on GitHub".
   chromeStoreUrl: '',
-  githubUrl: '',
+  githubUrl: 'https://github.com/caydencolasse/prevuer',
 };
 
 (function () {
@@ -499,6 +605,31 @@ const CONFIG = {
   const onScroll = () => hdr.classList.toggle('is-scrolled', window.scrollY > 4);
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  // Product tabs: mark the one whose section is on screen.
+  const tabs = [...document.querySelectorAll('.nav a')];
+  const targets = tabs.map((a) => document.querySelector(a.getAttribute('href')));
+  const spy = () => {
+    const line = innerHeight * 0.35;
+    let current = -1;
+    targets.forEach((el, i) => { if (el && el.getBoundingClientRect().top <= line) current = i; });
+    // The extension covers everything from its tab down to the mobile section.
+    tabs.forEach((a, i) => a.setAttribute('aria-current', String(i === current)));
+  };
+  addEventListener('scroll', spy, { passive: true });
+  addEventListener('resize', spy);
+  spy();
+
+  // Copy buttons confirm in place.
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    const label = btn.querySelector('span');
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copy); label.textContent = 'Copied'; btn.classList.add('is-done'); }
+      catch { label.textContent = 'Select and copy'; }
+      setTimeout(() => { label.textContent = 'Copy'; btn.classList.remove('is-done'); }, 1800);
+    });
+  });
+  if (CONFIG.githubUrl) document.querySelectorAll('[data-link="github-btn"]').forEach((a) => (a.href = CONFIG.githubUrl));
 
   // Launched: swap the waitlist for the install and source links.
   if (CONFIG.chromeStoreUrl) {
