@@ -379,7 +379,7 @@ kbd {
 .page-text { color: var(--text-2); }
 .body > .page-text { margin: 4px 4px 0; }
 
-/* prevueParty steps */
+/* vueParty steps */
 .steps { display: flex; gap: 8px; margin: 8px 0 24px; }
 .steps li {
   flex: 1;
@@ -473,6 +473,12 @@ kbd {
 }
 .stub-label { margin-right: 8px; padding-right: 8px; border-right: 1px dashed var(--line-strong); font-family: var(--font-ui); font-weight: 600; color: var(--text-2); line-height: 16px; }
 .scores.is-loading .stub-value { color: var(--text-3); }
+.stub--score { gap: 8px; padding: 0 12px 0 10px; }
+.stub-logo { width: 16px; height: 16px; flex: none; object-fit: contain; }
+.stub-of { color: var(--text-3); font-weight: 400; }
+a.stub-btn { text-decoration: none; }
+span.stub-btn:hover .stub { background: var(--raised); }
+.scores.is-loading .stub-logo { opacity: 0.5; }
 
 .card { position: relative; padding: 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .section-title { font: 600 16px/22px var(--font-brand); }
@@ -496,7 +502,8 @@ kbd {
 
 .rt-reviews { display: none; }
 .card-summary.is-open .rt-reviews:not(:empty) { display: block; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.rt-heading { font: 600 14px/20px var(--font-ui); }
+.rt-heading { display: flex; align-items: center; gap: 8px; font: 600 14px/20px var(--font-ui); }
+.rt-link { margin-top: 12px; font-size: 13px; }
 .rt-consensus { margin-top: 6px; font-size: 14px; line-height: 21px; color: var(--text-2); }
 .quote { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--line-strong); }
 .quote p { font-size: 14px; line-height: 21px; color: var(--text); }
@@ -541,6 +548,12 @@ kbd {
 .note { grid-column: 1 / -1; padding: 20px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 21px; color: var(--text-2); text-align: center; }
 .more-clips { margin-top: 16px; }
 
+.watched-btn { margin-top: 28px; }
+.watched-btn[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--text); }
+.watched-btn[aria-pressed='true'] .icon { color: var(--ok); }
+.watched-btn + .saved-note { margin-top: 16px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--text); }
 .saved-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 24px; font-size: 13px; color: var(--text-3); }
 .saved-note .icon { width: 16px; height: 16px; color: var(--ok); }
 
@@ -654,7 +667,7 @@ kbd {
 .player .btn-secondary { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: none; }
 .player .btn-secondary:hover { background: rgba(255, 255, 255, 0.2); }
 
-/* ---------- prevueParty chat ---------- */
+/* ---------- vueParty chat ---------- */
 .chat-hdr { height: 64px; border-bottom: 1px solid var(--line); }
 .chat-head { flex: 1; min-width: 0; }
 .chat-name { font: 600 16px/22px var(--font-brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

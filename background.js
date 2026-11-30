@@ -11,7 +11,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'open-prevuer' && tab?.windowId != null) chrome.sidePanel.open({ windowId: tab.windowId });
 });
 
-// ---------- prevueParty invites (see content/party.js) ----------
+// ---------- vueParty invites (see content/party.js) ----------
 // invites: { [tabId]: partyId } for tabs opened from a party link.
 // pendingJoin: { partyId, tabId } for the side panel to pick up and join.
 const getInvites = async () => (await chrome.storage.session.get('invites')).invites || {};

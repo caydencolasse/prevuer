@@ -1,5 +1,5 @@
-// prevueParty content script (all pages, all frames).
-// 1. Top frame: spots a #prevueparty=<id> invite link and offers a "Join party" button.
+// vueParty content script (all pages, all frames).
+// 1. Top frame: spots a #vueparty=<id> invite link and offers a "Join party" button.
 // 2. Any frame with a <video>: once the side panel attaches it to a party, reports local
 //    play / pause / seek and applies the party's playback state.
 
@@ -7,7 +7,8 @@
   if (window.__prevuerParty) return;
   window.__prevuerParty = true;
 
-  const PARAM = 'prevueparty'; // keep in sync with LINK_PARAM in lib/party.js
+  const PARAM = 'vueparty'; // keep in sync with LINK_PARAM in lib/party.js
+  const OLD_PARAM = 'prevueparty'; // links made before the rename still open
   const SEEK_TOLERANCE = 1.5; // seconds of drift before we jump the player
   const ECHO_GUARD_MS = 900; // ignore the events our own play()/pause()/seek cause
 
@@ -17,8 +18,8 @@
   function readInvite(href) {
     try {
       const u = new URL(href);
-      const fromHash = new URLSearchParams(u.hash.slice(1)).get(PARAM);
-      return fromHash || u.searchParams.get(PARAM);
+      const hash = new URLSearchParams(u.hash.slice(1));
+      return hash.get(PARAM) || hash.get(OLD_PARAM) || u.searchParams.get(PARAM) || u.searchParams.get(OLD_PARAM);
     } catch {
       return null;
     }
@@ -42,8 +43,8 @@
         .join:hover { background: #333; }
         .later { background: #f3f3ff; color: #5c5c5c; }
       </style>
-      <div class="box" role="dialog" aria-label="prevueParty invite">
-        <p class="title">You're invited to a prevueParty</p>
+      <div class="box" role="dialog" aria-label="vueParty invite">
+        <p class="title">You're invited to a vueParty</p>
         <p class="msg">Watch together with chat and synced playback.</p>
         <div class="row"><button class="join">Join party</button><button class="later">Not now</button></div>
       </div>`;
