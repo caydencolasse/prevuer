@@ -1,0 +1,5 @@
+# Private keys and the store build that contains them. Never commit these.
+keys.private.json
+dist/
+
+.DS_Store

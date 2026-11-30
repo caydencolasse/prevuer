@@ -1,9 +1,9 @@
 // prevueR side panel: screens, navigation, search flow and vueParty.
 
-import { getSettings, saveSettings, getHistory, getHistoryEntry, addHistory } from '../lib/storage.js';
+import { getSettings, saveSettings, effectiveSettings, builtIn, getHistory, getHistoryEntry, addHistory } from '../lib/storage.js';
 import { PROVIDERS, providerNeedsKey, generateSummary } from '../lib/ai.js';
 import { searchVideos } from '../lib/youtube.js';
-import { getWatchedPage } from '../lib/trakt.js';
+import { listWatched, isWatched, toggleWatched } from '../lib/watched.js';
 import { detectFromActiveTab } from '../lib/autofill.js';
 import { getReviews } from '../lib/reviews.js';
 import { parseQuery, episodeCode, describe } from '../lib/media.js';
@@ -22,7 +22,6 @@ const LINKS = {
 };
 const KEY_LINKS = {
   youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
-  trakt: 'https://trakt.tv/oauth/applications',
 };
 const HISTORY_PREVIEW_ROWS = 8;
 const CLIPS_COLLAPSED = 3;
@@ -271,7 +270,9 @@ function openPlayer(video) {
 async function runSearch(media) {
   settings = await getSettings();
   if (!media.title) return;
-  if (providerNeedsKey(settings) && !settings.aiKey) {
+  const use = effectiveSettings(settings); // the person's own keys, else the ones this build includes
+  const hasYouTube = !!(use.youtubeKey || use.youtubeBaseUrl);
+  if (providerNeedsKey(use) && !use.aiKey) {
     showError(new PrevueRError('Your API Keys have not been set', { kind: 'missing-key' }));
     return;
   }
@@ -279,9 +280,9 @@ async function runSearch(media) {
   const token = renderToken;
 
   const [sum, vids, revs] = await Promise.allSettled([
-    generateSummary(media, settings),
-    settings.youtubeKey ? searchVideos(media, settings) : Promise.resolve(null),
-    getReviews(media, settings),
+    generateSummary(media, use),
+    hasYouTube ? searchVideos(media, use) : Promise.resolve(null),
+    getReviews(media),
   ]);
   if (token !== renderToken) return; // user navigated away
 
@@ -290,8 +291,8 @@ async function runSearch(media) {
   const reviews = revs.status === 'fulfilled' ? revs.value : null;
   const screen = app.firstElementChild;
   fillSummary(screen, summary, sum.status === 'rejected');
-  fillVideos(screen, videos, { failed: vids.status === 'rejected', missingKey: !settings.youtubeKey });
-  // Scores are a bonus: a failure (e.g. the shared RapidAPI quota running out) only shows on the chip.
+  fillVideos(screen, videos, { failed: vids.status === 'rejected', missingKey: !hasYouTube });
+  // Scores are a bonus: if Rotten Tomatoes or Letterboxd can't be read, only the chip says so.
   fillReviews(screen, reviews, revs.status === 'rejected' ? revs.reason : null);
 
   if (summary || (videos && videos.length)) {
@@ -359,35 +360,53 @@ function fillVideos(screen, videos, { failed = false, missingKey = false } = {})
   grid.innerHTML = `<p class="note">${note}</p>`;
 }
 
-// Rotten Tomatoes: two stubs under the title; the consensus and quotes live in the open summary.
+// Critic score from Rotten Tomatoes and fan rating from Letterboxd, as stubs under the title.
+// The consensus and critic quotes live in the open summary.
+const sourceLogo = (name) => `<img class="stub-logo" src="${asset(`logo-${name}.png`)}" alt="">`;
+const scoreStub = (logoName, value, label) =>
+  `<span class="stub stub--score" aria-label="${esc(label)}">${sourceLogo(logoName)}<span class="stub-value">${value}</span></span>`;
+
 function fillReviews(screen, reviews, error = null) {
   const scores = $(screen, '.scores');
   const panel = $(screen, '.rt-reviews');
   scores.classList.remove('is-loading');
   if (!reviews) {
-    scores.innerHTML = error
-      ? stub('', 'Scores unavailable', `title="Rotten Tomatoes: ${esc(error.message || 'request failed')}"`)
-      : '';
+    scores.innerHTML = error ? stub('', 'Scores unavailable', `title="${esc(error.message || 'request failed')}"`) : '';
     scores.hidden = !error;
     return;
   }
-  const pct = (v) => (v == null ? '–' : `${v}%`);
-  scores.hidden = false;
-  scores.innerHTML = `
-    <button class="stub-btn" data-action="reviews" title="Rotten Tomatoes${reviews.label ? ` · ${esc(reviews.label)}` : ''}. Show the critics’ reviews">
-      ${stub('Critics', pct(reviews.tomatometer))}${stub('Audience', pct(reviews.audience))}
-    </button>`;
-  const quotes = reviews.quotes.map((q) => `<blockquote class="quote"><p>“${esc(q.text)}”</p>${q.critic ? `<cite>${esc(q.critic)}</cite>` : ''}</blockquote>`).join('');
-  panel.innerHTML = `
-    <h3 class="rt-heading">Rotten Tomatoes${reviews.label ? ` · ${esc(reviews.label)}` : ''}</h3>
-    ${reviews.consensus ? `<p class="rt-consensus">${esc(reviews.consensus)}</p>` : ''}
-    ${quotes || '<p class="rt-consensus">No critic quotes available.</p>'}`;
+  const rtLabel = `Rotten Tomatoes${reviews.label ? ` · ${reviews.label}` : ''}`;
+  const parts = [];
+  if (reviews.tomatometer != null) {
+    parts.push(`<button class="stub-btn" data-action="reviews" title="${esc(rtLabel)} critic score. Show the critics’ reviews">${scoreStub('rottentomatoes', `${reviews.tomatometer}%`, `${rtLabel} critic score ${reviews.tomatometer}%`)}</button>`);
+  }
+  if (reviews.fan?.rating != null) {
+    const r = reviews.fan.rating.toFixed(1);
+    parts.push(`<a class="stub-btn" href="${esc(reviews.fan.url)}" target="_blank" rel="noopener" title="Letterboxd fan rating, out of 5. Open on Letterboxd">${scoreStub('letterboxd', `${r}<span class="stub-of">/5</span>`, `Letterboxd fan rating ${r} out of 5`)}</a>`);
+  } else if (reviews.audience != null) {
+    // Letterboxd covers films; for shows, fall back to Rotten Tomatoes' audience score.
+    parts.push(`<span class="stub-btn" title="${esc(rtLabel)} audience score">${stub('Audience', `${reviews.audience}%`)}</span>`);
+  }
+  scores.hidden = !parts.length;
+  scores.innerHTML = parts.join('');
+
+  const hasPanel = reviews.consensus || reviews.quotes?.length;
+  const quotes = (reviews.quotes || []).map((q) => `<blockquote class="quote"><p>“${esc(q.text)}”</p>${q.critic ? `<cite>${esc(q.critic)}</cite>` : ''}</blockquote>`).join('');
+  panel.innerHTML = hasPanel
+    ? `<h3 class="rt-heading">${sourceLogo('rottentomatoes')}${esc(rtLabel)}</h3>
+       ${reviews.consensus ? `<p class="rt-consensus">${esc(reviews.consensus)}</p>` : ''}
+       ${quotes}
+       ${/^https:\/\/www\.rottentomatoes\.com\//.test(reviews.url || '') ? `<a class="link rt-link" href="${esc(reviews.url)}" target="_blank" rel="noopener">Read more on Rotten Tomatoes${ic('open_in_new')}</a>` : ''}`
+    : '';
   const card = $(screen, '.card-summary');
-  $(scores, '[data-action="reviews"]').onclick = () => {
-    if (!card.classList.contains('is-open')) $(card, '[data-toggle="summary"]').click();
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  };
-  card.dataset.hasReviews = '';
+  const open = $(scores, '[data-action="reviews"]');
+  if (open && hasPanel) {
+    open.onclick = () => {
+      if (!card.classList.contains('is-open')) $(card, '[data-toggle="summary"]').click();
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    card.dataset.hasReviews = '';
+  }
   requestAnimationFrame(() => syncMoreButtons(screen));
 }
 
@@ -412,7 +431,7 @@ function resultBody(media, { meta = '' } = {}) {
         <h1 class="media-title">${esc(media.title)}</h1>
         <div class="title-stubs">
           ${code !== 'N/A' ? stub('', esc(code)) : ''}
-          <div class="scores is-loading">${stub('Critics', '··')}${stub('Audience', '··')}</div>
+          <div class="scores is-loading">${scoreStub('rottentomatoes', '··', 'Loading critic score')}${scoreStub('letterboxd', '··', 'Loading fan rating')}</div>
         </div>
       </section>
       <section class="card card-summary is-loading" aria-busy="true">
@@ -430,8 +449,21 @@ function resultBody(media, { meta = '' } = {}) {
         </div>
         <button class="btn btn-secondary btn-block more-clips" data-toggle="clips" aria-expanded="false" hidden><span class="lbl">Show more</span></button>
       </section>
+      <button class="btn btn-secondary btn-block watched-btn" data-action="watched" aria-pressed="false">${ic('visibility')}<span class="lbl">Mark as watched</span></button>
       <p class="saved-note" hidden>${ic('check')}Saved to <button class="link" data-go="history">History</button></p>
     </div>`;
+}
+
+// "Mark as watched" keeps prevueR's own Watched list (lib/watched.js).
+async function wireWatched(node, media) {
+  const btn = $(node, '[data-action="watched"]');
+  const paint = (on) => {
+    btn.setAttribute('aria-pressed', String(on));
+    $(btn, '.lbl').textContent = on ? 'Watched' : 'Mark as watched';
+    $(btn, 'use').setAttribute('href', `${asset('icons.svg')}#i-${on ? 'check' : 'visibility'}`);
+  };
+  paint(await isWatched(media));
+  btn.addEventListener('click', async () => paint(await toggleWatched(media)));
 }
 
 function wireResultToggles(node) {
@@ -876,7 +908,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 screens.search = async () => {
   settings = await getSettings();
   const historyCount = (await getHistory()).length;
-  const traktReady = !!(settings.traktClientId && settings.traktUsername);
+  const watchedCount = (await listWatched()).length;
   const node = el(`
     <main class="screen">
       ${topbar({ back: 'home', title: 'prevueSearch' })}
@@ -903,7 +935,7 @@ screens.search = async () => {
           </button></li>
           <li><button class="row" data-go="watched">
             <span class="row-lead">${ic('visibility')}</span>
-            <span class="row-text"><span class="row-title">Watched</span><span class="row-meta">${traktReady ? `From Trakt · ${esc(settings.traktUsername)}` : 'Connect Trakt to see it'}</span></span>
+            <span class="row-text"><span class="row-title">Watched</span><span class="row-meta">${watchedCount ? `${watchedCount} ${watchedCount === 1 ? 'title' : 'titles'}` : 'Nothing marked yet'}</span></span>
             ${ic('chevron_right', 'row-chevron')}
           </button></li>
         </ul>
@@ -1045,6 +1077,7 @@ screens.result = async ({ media }) => {
       ${resultBody(media)}
     </main>`);
   wireResultToggles(node);
+  wireWatched(node, media);
   $(node, 'form').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = e.currentTarget.q.value.trim();
@@ -1066,6 +1099,7 @@ screens.past = async ({ id, from = 'history' }) => {
       ${resultBody(entry, { meta: `Searched ${shortDate(entry.date)}` })}
     </main>`);
   wireResultToggles(node);
+  wireWatched(node, entry);
   fillSummary(node, entry.summary, false);
   fillVideos(node, entry.videos, {});
   fillReviews(node, entry.reviews || null);
@@ -1113,69 +1147,24 @@ screens.fullHistory = async () => {
   return node;
 };
 
-// ---------- Watched (Trakt) ----------
-screens.watched = async (_params, token) => {
-  settings = await getSettings();
+// ---------- Watched (prevueR's own list, kept on this device) ----------
+screens.watched = async () => {
+  const items = await listWatched();
   const node = el(`
     <main class="screen">
       ${topbar({ back: 'search', title: 'Watched' })}
-      <div class="body scroll watched-body">
-        <div class="watched-rows"></div>
-        <p class="list-more" role="status" hidden></p>
+      <div class="body scroll">
+        ${items.length
+          ? `<p class="list-caption">Pick a title to preview it again</p>${groupedRows(items, 'Watched')}`
+          : emptyState('visibility', 'Nothing marked yet', 'Open any preview and choose Mark as watched. Your list stays on this device.', '<button class="btn btn-primary" data-go="search">Search a title</button>')}
       </div>
     </main>`);
-
-  const rows = $(node, '.watched-rows');
-  const more = $(node, '.list-more');
-  const scroller = $(node, '.watched-body');
-  const items = [];
-  let page = 0;
-  let hasMore = true;
-  let loading = false;
-
-  const load = async () => {
-    if (loading || !hasMore) return;
-    loading = true;
-    more.hidden = false;
-    more.textContent = 'Loading from Trakt…';
-    try {
-      const res = await getWatchedPage(settings, page + 1);
-      if (token !== renderToken) return;
-      page += 1;
-      hasMore = res.hasMore;
-      items.push(...res.items);
-      rows.innerHTML = items.length
-        ? `<p class="list-caption">Pick a title to preview it again</p>${groupedRows(items, 'Watched')}`
-        : emptyState('visibility', 'Nothing here yet', 'Titles you watch and log on Trakt show up here.');
-      more.hidden = !hasMore;
-      more.textContent = hasMore ? 'Scroll for more' : '';
-      // keep filling until the list can scroll
-      if (hasMore && scroller.scrollHeight <= scroller.clientHeight) setTimeout(load, 0);
-    } catch (err) {
-      if (token !== renderToken) return;
-      hasMore = false;
-      more.hidden = true;
-      if (err.kind === 'missing-key' && !items.length) {
-        rows.innerHTML = emptyState('visibility', 'Connect Trakt', 'Add your Trakt Client ID and username to see what you’ve watched.', '<button class="btn btn-primary" data-go="settingsApi">Open API keys</button>');
-      } else {
-        if (!items.length) rows.innerHTML = emptyState('error', 'Trakt didn’t answer', 'Your watch history couldn’t be loaded.');
-        showError(err, { retry: () => go('watched') });
-      }
-    } finally {
-      loading = false;
-    }
-  };
-
-  rows.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-view]');
-    if (!b) return;
-    const it = items[Number(b.dataset.view)];
-    runSearch({ title: it.title, season: it.season, episode: it.episode, type: it.type });
-  });
-  scroller.addEventListener('scroll', () => {
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 40) load();
-  });
-  setTimeout(load, 0);
+  $$(node, '[data-view]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const it = items[Number(b.dataset.view)];
+      runSearch({ title: it.title, season: it.season, episode: it.episode, type: it.type });
+    }),
+  );
   return node;
 };
 
@@ -1209,7 +1198,10 @@ screens.settings = async () => {
   settings = await getSettings();
   const shortcut = formatShortcut(await currentShortcut());
   const provider = (PROVIDERS[settings.aiProvider] || PROVIDERS.localai).label.replace(' (default)', '');
-  const keyMeta = [`AI: ${provider}`, settings.youtubeKey ? 'YouTube added' : 'No YouTube key'].join(' · ');
+  const keyMeta = [
+    `AI: ${builtIn.ai && !settings.useOwnAi ? 'included' : provider}`,
+    settings.youtubeKey ? 'YouTube added' : builtIn.youtube ? 'YouTube included' : 'No YouTube key',
+  ].join(' · ');
   const row = (to, icon, title, meta) => `
     <li><button class="row" data-go="${to}">
       <span class="row-lead">${ic(icon)}</span>
@@ -1252,6 +1244,10 @@ function apiFormHtml({ submit = 'Save', help = false, skip = false } = {}) {
     <form class="api-form" autocomplete="off" novalidate>
       <fieldset class="form-group">
         <legend class="group-title">AI summaries</legend>
+        ${builtIn.ai ? `
+        <p class="field-hint">AI summaries are included. You don’t need a key.</p>
+        <label class="check"><input type="checkbox" name="useOwnAi" ${settings.useOwnAi ? 'checked' : ''}><span>Use my own AI provider instead</span></label>` : ''}
+        <div class="own-ai stack">
         <div class="field">
           <label class="field-label" for="f-provider">Provider</label>
           <div class="select-wrap"><select class="input" id="f-provider" name="aiProvider">${opts}</select>${ic('expand_more')}</div>
@@ -1273,32 +1269,14 @@ function apiFormHtml({ submit = 'Save', help = false, skip = false } = {}) {
             <input class="input" id="f-model" name="aiModel" placeholder="Picked automatically" value="${esc(settings.aiModel)}" spellcheck="false">
           </div>
         </details>
+        </div>
       </fieldset>
       <fieldset class="form-group">
         <legend class="group-title">Trailers and clips</legend>
         <div class="field">
-          <label class="field-label" for="f-yt">YouTube API key</label>
-          <input class="input" id="f-yt" name="youtubeKey" type="password" value="${esc(settings.youtubeKey)}" spellcheck="false">
+          <label class="field-label" for="f-yt">YouTube API key${builtIn.youtube ? ' (optional)' : ''}</label>
+          <input class="input" id="f-yt" name="youtubeKey" type="password" value="${esc(settings.youtubeKey)}" ${builtIn.youtube ? 'placeholder="Included. Paste yours to use it instead"' : ''} spellcheck="false">
           ${link('youtube', 'Get a YouTube key')}
-        </div>
-      </fieldset>
-      <fieldset class="form-group">
-        <legend class="group-title">Scores</legend>
-        <div class="field">
-          <label class="field-label" for="f-rt">Rotten Tomatoes key</label>
-          <input class="input" id="f-rt" name="rtKey" type="password" placeholder="Built in, optional" value="${esc(settings.rtKey)}" spellcheck="false">
-        </div>
-      </fieldset>
-      <fieldset class="form-group">
-        <legend class="group-title">Watched${help ? ' (optional)' : ''}</legend>
-        <div class="field">
-          <label class="field-label" for="f-tid">Trakt Client ID</label>
-          <input class="input" id="f-tid" name="traktClientId" type="password" value="${esc(settings.traktClientId)}" spellcheck="false">
-        </div>
-        <div class="field">
-          <label class="field-label" for="f-tuser">Trakt username</label>
-          <input class="input" id="f-tuser" name="traktUsername" value="${esc(settings.traktUsername)}" spellcheck="false">
-          ${link('trakt', 'Create a Trakt app')}
         </div>
       </fieldset>
       <div class="form-actions">
@@ -1325,6 +1303,10 @@ function wireApiForm(node, onSaved) {
   };
   form.aiProvider.addEventListener('change', sync);
   sync();
+  const own = form.useOwnAi; // only in builds that include AI
+  const syncOwn = () => ($(form, '.own-ai').hidden = !!own && !own.checked);
+  own?.addEventListener('change', syncOwn);
+  syncOwn();
 
   $$(form, '[data-key-link]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -1339,7 +1321,7 @@ function wireApiForm(node, onSaved) {
     status.classList.remove('is-error', 'is-ok');
     let base = form.aiBaseUrl.value.trim();
     if (base && !/^https?:\/\//.test(base)) base = `http://${base}`;
-    if (base) {
+    if (base && !$(form, '.own-ai').hidden) {
       // Match patterns can't carry a port, so ask for the host; it covers every port.
       let pattern;
       try {
@@ -1364,9 +1346,7 @@ function wireApiForm(node, onSaved) {
       aiBaseUrl: base,
       aiModel: form.aiModel.value.trim(),
       youtubeKey: form.youtubeKey.value.trim(),
-      rtKey: form.rtKey.value.trim(),
-      traktClientId: form.traktClientId.value.trim(),
-      traktUsername: form.traktUsername.value.trim(),
+      useOwnAi: !!form.useOwnAi?.checked,
       onboarded: true,
     });
     form.aiBaseUrl.value = base;
@@ -1392,7 +1372,7 @@ screens.settingsApi = async () => {
 };
 
 // ---------- Welcome (first launch) ----------
-const hasAnyKey = (s) => !!(s.aiKey || s.youtubeKey || s.traktClientId);
+const hasAnyKey = (s) => !!(s.aiKey || s.youtubeKey || builtIn.ai); // a build with AI included needs no setup
 
 screens.welcome = async () => {
   settings = await getSettings();
@@ -1447,7 +1427,7 @@ screens.settingsPrivacy = async () => {
     body: `
       <div class="card prose">
         <p>Your API keys, search history and settings are stored only in Chrome on this device.</p>
-        <p>When you search, the title goes to the AI provider you picked, to YouTube for clips and to Rotten Tomatoes for scores. Watched reads your public Trakt history.</p>
+        <p>When you search, the title goes to the AI provider you picked, to YouTube for clips, and to Rotten Tomatoes and Letterboxd for scores. Your Watched list never leaves this device.</p>
       </div>
       <button class="btn btn-secondary btn-block" data-link="privacy">${ic('open_in_new')}Read the privacy policy</button>`,
   });

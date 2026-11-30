@@ -17,19 +17,37 @@ The first time you open prevueR, a **Welcome** screen asks for these keys, with 
 |---|---|---|
 | AI summary | Provider + key | **LocalAI** is the default and needs no key. Run it at `http://localhost:8080` (or set Server URL). OpenAI, Claude, Gemini and Llama need your own API key. If you leave Model blank, prevueR picks one from the provider's model list. |
 | Trailers & Clips | YouTube Data API v3 key | Get one in Google Cloud Console → enable "YouTube Data API v3". Each search uses about 100 quota units. |
-| Watched | Trakt Client ID + username | Create an app at trakt.tv/oauth/applications. Watched reads the user's **public** Trakt history. |
-| Rotten Tomatoes | Nothing (built in) | Scores and critic quotes come from the RottenTomato RapidAPI. A key is built into `lib/config.js`. Anyone can paste their own key in Settings › API's to use it instead. |
+| Scores | Nothing | The Rotten Tomatoes critic score and the Letterboxd fan rating are read from each site's public page. No key. |
+| Watched | Nothing | prevueR keeps its own Watched list on this device. |
 
 Keys are stored only in `chrome.storage.local` on this device and are never synced.
+
+## Two builds
+The code is the same; only `lib/keys.js` differs.
+
+**Developer build (this repo).** `lib/keys.js` is empty, so prevueR asks each person for their own keys in Settings › API keys. Clone, Load unpacked, done.
+
+**Chrome Web Store build.** Your OpenAI and YouTube keys are built in, so people who install it never enter one (they can still switch to their own AI provider in Settings).
+
+1. Copy `keys.private.example.json` to `keys.private.json` and paste your keys in. That file and `dist/` are in `.gitignore`, so they never reach GitHub.
+2. Run `node scripts/build-store.mjs`.
+3. Upload `dist/prevueR-store-<version>.zip` to the Chrome Web Store. To try it first, Load unpacked `dist/store`.
+
+The script refuses to run if `keys.private.json` could be committed, and it never changes a tracked file.
+
+Keys in the store build are hidden from GitHub, not from the people who install it: an extension is a zip of readable files, and anyone can open it and copy a key. Limit the damage before publishing:
+- **YouTube key:** in Google Cloud, restrict it to the YouTube Data API v3 and watch the daily quota (10,000 units is about 100 searches a day across all users until you request more).
+- **OpenAI key:** use a separate project key with a monthly spend limit, and set `openaiModel` to a small model.
+- **Better:** put both behind a small server you control and set `aiBaseUrl` / `youtubeBaseUrl` in `keys.private.json` to it instead of the keys. Then no key ships at all.
 
 ## How it works
 - **Home** offers two paths: **prevueSearch** (search bar, Auto Search, History, Watched) and **vueParty** (watch parties).
 - **prevueSearch** has one search field with a **Search** button, plus **Auto Search this tab**, which reads the page you're on. The Auto Search form asks for the type first: season and episode only appear for shows, and both can be left blank to preview the whole show.
-- **Rotten Tomatoes scores** (Critics and Audience) appear as ticket stubs under the title. Click them to see the critics consensus and quotes. TV episode searches use that season's score when RT has one. Scores are saved with each History entry.
+- **Scores** appear as ticket stubs under the title: the **Rotten Tomatoes critic score** (Tomatometer) and the **Letterboxd fan rating** out of 5, each with its logo. Click the Rotten Tomatoes stub for the critics consensus and quotes; the Letterboxd stub opens the film's page. TV episode searches use that season's score when Rotten Tomatoes has one. Letterboxd covers films, so shows fall back to the Rotten Tomatoes audience score. Scores are saved with each History entry.
 - **Search** understands free text such as `How I Met Your Mother s3e21` or `season 3 episode 21`.
 - **Auto Search / Autofill** reads the active tab: schema.org JSON-LD, Open Graph, Google result knowledge panels, IMDb, Wikipedia, YouTube, the major streaming players and sports sites. It fills in title, season, episode and type. If the tab has nothing usable, it falls back to the last title it detected.
 - **History** stores every search with its summary and clips, so **View** reopens a past search without calling the APIs again. **Full History** scrolls through all of them.
-- **Watched** pages through Trakt history as you scroll. **View** runs a fresh prevueR search for that title.
+- **Watched** is prevueR's own list. Press **Mark as watched** at the bottom of any preview to add or remove a title. The list stays in Chrome on this device; picking a title runs a fresh search for it.
 - **Trailers & Clips play inside prevueR.** Click a thumbnail to play it in the popup. Cmd/Ctrl-click opens it on YouTube instead. YouTube's player won't load without an HTTP Referer, so `background.js` installs a `declarativeNetRequest` rule that adds one to player frames opened by prevueR. Embeds on other sites are not affected.
 - **Side panel.** Drag the panel's left edge to resize it. The 350 × 500 design scales to fit the panel and stretches to fill any extra space.
 - **Autofill on any tab.** The first time you use Auto Search or Autofill, Chrome asks for permission to read pages. Without it, Autofill can only read the tab where you opened prevueR.
@@ -62,14 +80,16 @@ At launch, set `chromeStoreUrl` (and `githubUrl`) in the same `CONFIG` block: ev
 ## Files
 - `manifest.json`: MV3 manifest, shortcut, permissions
 - `popup/`: UI shown in the side panel (`popup.html`, `popup.css`, `popup.js`)
-- `lib/`: `ai.js` (providers), `youtube.js`, `trakt.js`, `reviews.js` (Rotten Tomatoes), `autofill.js` (page scraping), `party.js` + `firebase.js` (vueParty), `config.js` (built-in keys), `storage.js`, `media.js`
+- `lib/`: `ai.js` (providers), `youtube.js`, `watched.js` (the Watched list), `reviews.js` (Rotten Tomatoes and Letterboxd scores), `keys.js` (built-in keys, empty in this repo), `autofill.js` (page scraping), `party.js` + `firebase.js` (vueParty), `config.js` (Firebase project), `storage.js`, `media.js`
 - `content/party.js`: runs on every page; shows party invites and syncs the video player
 - `database.rules.json`: Firebase security rules for vueParty
-- `assets/`: `logo.png` (the prevueR mark), `logo-ellipse-dark.svg` (the light disc behind the mark on the dark theme) and `icons.svg`, a sprite of Material Symbols Outlined icons from the connectR brand kit (Apache 2.0), including the party icon (`#i-celebration`)
+- `scripts/build-store.mjs`, `keys.private.example.json`: the Chrome Web Store build (see Two builds)
+- `assets/`: `logo.png` (the prevueR mark), `logo-rottentomatoes.png` and `logo-letterboxd.png` (trademarks of their owners, shown only to label where each score comes from), `logo-ellipse-dark.svg` (the light disc behind the mark on the dark theme) and `icons.svg`, a sprite of Material Symbols Outlined icons from the connectR brand kit (Apache 2.0), including the party icon (`#i-celebration`)
 - `fonts/`: Poppins SemiBold (wordmark and titles), Mulish (interface) and Inter (numbers), from the connectR brand kit, Latin subset, bundled
 
 ## To confirm before publishing
-- The Rotten Tomatoes RapidAPI key in `lib/config.js` ships with the extension, so anyone can read it, and every user's searches count against its quota. On the BASIC plan the daily quota ran out after a handful of test calls. When that happens, the score stub reads "Scores unavailable" with the reason on hover. Upgrade the plan, or move the call behind a server you control.
+- Scores are read from the public Rotten Tomatoes and Letterboxd pages, not from an official API. Neither site offers one for this, their terms restrict automated access, and a change to either page can break the score until `lib/reviews.js` is updated. When a score can't be read the stub says so and the rest of the preview still works.
+- An earlier version committed a RapidAPI key in `lib/config.js`. It is still in this repo's Git history, so revoke it in RapidAPI.
 - Chrome asks users to approve **read and change data on all websites**. The party sync script and Autofill need it on whatever streaming site is open.
 - The FAQ link points to `https://atitaninc.com/prevuer/faq`, which is a placeholder. Change `LINKS.faq` in `popup/popup.js` if the URL differs.
-- Watched uses public Trakt profiles. Private profiles would need Trakt OAuth (device-code flow), which isn't included yet.
+- Watched is local only. The Younify Connect SDK was evaluated as a streaming-history source, but it is a React Native wrapper around native iOS and Android libraries and cannot run in a Chrome extension. `lib/watched.js` is written so another source can be added by returning the same items from `listWatched()`.
