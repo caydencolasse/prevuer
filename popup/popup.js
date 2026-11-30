@@ -249,7 +249,7 @@ function openPlayer(video) {
         </div>
         <iframe class="player-frame" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1"
           title="${esc(video.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+          referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <div class="player-foot">
           <span class="player-channel">${esc(video.channel)}</span>
           <a class="btn btn-secondary btn-sm" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${ic('open_in_new')}Open on YouTube</a>
