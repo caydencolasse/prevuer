@@ -23,7 +23,7 @@ The first time you open prevueR, a **Welcome** screen asks for these keys, with 
 Keys are stored only in `chrome.storage.local` on this device and are never synced.
 
 ## How it works
-- **Home** offers two paths: **prevueSearch** (search bar, Auto Search, History, Watched) and **prevueParty** (watch parties).
+- **Home** offers two paths: **prevueSearch** (search bar, Auto Search, History, Watched) and **vueParty** (watch parties).
 - **prevueSearch** has one search field with a **Search** button, plus **Auto Search this tab**, which reads the page you're on. The Auto Search form asks for the type first: season and episode only appear for shows, and both can be left blank to preview the whole show.
 - **Rotten Tomatoes scores** (Critics and Audience) appear as ticket stubs under the title. Click them to see the critics consensus and quotes. TV episode searches use that season's score when RT has one. Scores are saved with each History entry.
 - **Search** understands free text such as `How I Met Your Mother s3e21` or `season 3 episode 21`.
@@ -35,27 +35,36 @@ Keys are stored only in `chrome.storage.local` on this device and are never sync
 - **Autofill on any tab.** The first time you use Auto Search or Autofill, Chrome asks for permission to read pages. Without it, Autofill can only read the tab where you opened prevueR.
 - API failures and missing keys show the centered **ERROR** dialog from the design.
 
-## prevueParty (watch parties)
-1. Open the movie or show, then go to prevueParty, name the party and press **Next**.
-2. Copy the link and send it to friends. It's the page you're on plus `#prevueparty=<id>`.
+## vueParty (watch parties)
+1. Open the movie or show, then go to vueParty, name the party and press **Next**.
+2. Copy the link and send it to friends. It's the page you're on plus `#vueparty=<id>`.
 3. Press **Start Party Chat**. Friends who open the link with prevueR installed see a **Join party** prompt on the page, and the chat opens in their side panel.
 4. Play, pause and seek on any member's player are mirrored to everyone. Netflix is handled through its own player API. The chat has text messages, five quick emoji (👍 ❤️ 😂 😮 😢) you can send, and the same five as reactions on any message. Tap a message to react on touch screens.
 
 The chat lives in the side panel. Closing the panel pauses syncing, and reopening prevueR goes back to the party. **Leave** ends it.
 
 ### Firebase setup (one time)
-prevueParty uses Firebase Realtime Database through its REST API, with no SDK or build step.
+vueParty uses Firebase Realtime Database through its REST API, with no SDK or build step.
 1. Create a project at console.firebase.google.com.
 2. Go to **Build › Authentication › Sign-in method** and enable **Anonymous**.
 3. Go to **Build › Realtime Database** and create a database. Under **Rules**, paste in `database.rules.json` from this repo and publish it. The rules let only signed-in users read a party, and only if they know its ID. Each user can write only their own messages, reactions and member entry.
 4. Go to **Project settings › Your apps**, add a Web app, and copy `apiKey` and `databaseURL` into `FIREBASE` in `lib/config.js`.
 
+## Landing page and waitlist (`docs/`)
+`docs/index.html` is the prevueR waitlist page: one self-contained HTML file with its images and fonts beside it. Signups go to a Brevo subscription form, so no API key is in the page.
+
+1. In Brevo, create a contact list (for example "prevueR waitlist"), then **Contacts › Forms › Create a subscription form** that adds to that list. Turn the form's reCAPTCHA off, since the page posts to it directly.
+2. In the form's **Share › Get HTML code**, copy the URL inside `action="…"` (it looks like `https://xxxx.sibforms.com/serve/MUIF…`) into `brevoFormUrl` near the bottom of `docs/index.html`.
+3. Publish it with GitHub Pages: **Settings › Pages › Deploy from a branch**, branch `main`, folder `/docs`.
+
+At launch, set `chromeStoreUrl` (and `githubUrl`) in the same `CONFIG` block: every waitlist form turns into **Add to Chrome** and **View on GitHub** buttons.
+
 ## Files
 - `manifest.json`: MV3 manifest, shortcut, permissions
 - `popup/`: UI shown in the side panel (`popup.html`, `popup.css`, `popup.js`)
-- `lib/`: `ai.js` (providers), `youtube.js`, `trakt.js`, `reviews.js` (Rotten Tomatoes), `autofill.js` (page scraping), `party.js` + `firebase.js` (prevueParty), `config.js` (built-in keys), `storage.js`, `media.js`
+- `lib/`: `ai.js` (providers), `youtube.js`, `trakt.js`, `reviews.js` (Rotten Tomatoes), `autofill.js` (page scraping), `party.js` + `firebase.js` (vueParty), `config.js` (built-in keys), `storage.js`, `media.js`
 - `content/party.js`: runs on every page; shows party invites and syncs the video player
-- `database.rules.json`: Firebase security rules for prevueParty
+- `database.rules.json`: Firebase security rules for vueParty
 - `assets/`: `logo.png` (the prevueR mark), `logo-ellipse-dark.svg` (the light disc behind the mark on the dark theme) and `icons.svg`, a sprite of Material Symbols Outlined icons from the connectR brand kit (Apache 2.0), including the party icon (`#i-celebration`)
 - `fonts/`: Poppins SemiBold (wordmark and titles), Mulish (interface) and Inter (numbers), from the connectR brand kit, Latin subset, bundled
 

@@ -1,4 +1,4 @@
-// prevueR side panel: screens, navigation, search flow and prevueParty.
+// prevueR side panel: screens, navigation, search flow and vueParty.
 
 import { getSettings, saveSettings, getHistory, getHistoryEntry, addHistory } from '../lib/storage.js';
 import { PROVIDERS, providerNeedsKey, generateSummary } from '../lib/ai.js';
@@ -468,7 +468,7 @@ screens.home = async () =>
           </button>
           <button class="choice" data-go="party">
             <span class="choice-icon">${ic('celebration')}</span>
-            <span class="choice-text"><span class="choice-title">prevueParty</span><span class="choice-sub">Watch in sync and chat with friends</span></span>
+            <span class="choice-text"><span class="choice-title">vueParty</span><span class="choice-sub">Watch in sync and chat with friends</span></span>
             ${ic('chevron_right', 'choice-chevron')}
           </button>
         </nav>
@@ -476,7 +476,7 @@ screens.home = async () =>
       ${supportFooter()}
     </main>`);
 
-// ---------- prevueParty ----------
+// ---------- vueParty ----------
 // One party at a time per side panel. The session (Firebase stream + heartbeat) lives here at
 // module level so it survives moving between screens; only Leave ends it.
 const party = { session: null, view: null, tabId: null, link: '', name: '', onView: null, lastApplied: null };
@@ -508,7 +508,7 @@ screens.party = async () => {
   if (active) return screens.partyChat({ ...active, resume: true });
   const node = el(`
     <main class="screen">
-      ${topbar({ back: 'home', title: 'prevueParty' })}
+      ${topbar({ back: 'home', title: 'vueParty' })}
       <div class="body scroll">
         ${steps(1)}
         ${partyHero('Start a watch party', 'Open the movie or show in this tab, then give your party a name.')}
@@ -542,7 +542,7 @@ screens.party = async () => {
       return;
     }
     if (!firebaseConfigured()) {
-      showError(new PrevueRError('prevueParty isn’t set up yet. Add your Firebase config in lib/config.js (see the README).', { service: 'prevueParty' }));
+      showError(new PrevueRError('vueParty isn’t set up yet. Add your Firebase config in lib/config.js (see the README).', { service: 'vueParty' }));
       return;
     }
     btn.disabled = true;
@@ -579,7 +579,7 @@ async function copyText(text, input) {
 screens.partyShare = async ({ id, name, link, tabId }) => {
   const node = el(`
     <main class="screen">
-      ${topbar({ back: 'home', title: 'prevueParty' })}
+      ${topbar({ back: 'home', title: 'vueParty' })}
       <div class="body scroll">
         ${steps(2)}
         ${partyHero(`Invite friends to “${esc(name)}”`, 'Friends need prevueR installed. The link opens this page and invites them in.')}
@@ -858,7 +858,7 @@ async function takePendingJoin() {
   try {
     link = partyLink((await chrome.tabs.get(pendingJoin.tabId)).url, pendingJoin.partyId);
   } catch { /* tab gone */ }
-  let name = 'prevueParty';
+  let name = 'vueParty';
   try {
     name = (await partyMeta(pendingJoin.partyId))?.name || name;
   } catch { /* shown as an error once we connect */ }

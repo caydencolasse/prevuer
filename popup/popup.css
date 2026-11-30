@@ -379,7 +379,7 @@ kbd {
 .page-text { color: var(--text-2); }
 .body > .page-text { margin: 4px 4px 0; }
 
-/* prevueParty steps */
+/* vueParty steps */
 .steps { display: flex; gap: 8px; margin: 8px 0 24px; }
 .steps li {
   flex: 1;
@@ -654,7 +654,7 @@ kbd {
 .player .btn-secondary { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: none; }
 .player .btn-secondary:hover { background: rgba(255, 255, 255, 0.2); }
 
-/* ---------- prevueParty chat ---------- */
+/* ---------- vueParty chat ---------- */
 .chat-hdr { height: 64px; border-bottom: 1px solid var(--line); }
 .chat-head { flex: 1; min-width: 0; }
 .chat-name { font: 600 16px/22px var(--font-brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
