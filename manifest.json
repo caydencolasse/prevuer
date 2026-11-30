@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "prevueR",
   "short_name": "prevueR",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Preview movies, series, TV shows, events and games, then watch them with friends: AI summaries, Rotten Tomatoes scores, trailers and synced watch parties.",
   "icons": {
     "16": "icons/icon16.png",
