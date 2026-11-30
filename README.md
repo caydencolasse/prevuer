@@ -3,7 +3,7 @@ SparkNotes for film &amp; entertainment! Get previews &amp; summaries of your fa
 
 # prevueR: Chrome extension
 
-prevueR previews movies, series, TV episodes, events and sports games. Each search gives you an AI summary plus YouTube trailers and clips. The UI is built from the Figma file "prevueR" (350 × 500 frame) in both its light and dark themes.
+prevueR previews movies, series, TV episodes, events and sports games. Each search gives you an AI summary plus YouTube trailers and clips. The UI started from the Figma file "prevueR" and has light and dark themes. It was reworked against the UX laws brief (Hick, Fitts, Jakob and the rest) and [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
 
 ## Install (developer mode)
 1. Go to `chrome://extensions` and turn on **Developer mode**.
@@ -24,8 +24,8 @@ Keys are stored only in `chrome.storage.local` on this device and are never sync
 
 ## How it works
 - **Home** offers two paths: **prevueSearch** (search bar, Auto Search, History, Watched) and **prevueParty** (watch parties).
-- **Auto Search** turns into **Search** once you type in the search bar.
-- **Rotten Tomatoes scores** (🍅 Tomatometer, 🍿 audience) appear in the top-right of each Summary. Click them to see the critics consensus and quotes. TV episode searches use that season's score when RT has one. Scores are saved with each History entry.
+- **prevueSearch** has one search field with a **Search** button, plus **Auto Search this tab**, which reads the page you're on. The Auto Search form asks for the type first: season and episode only appear for shows, and both can be left blank to preview the whole show.
+- **Rotten Tomatoes scores** (Critics and Audience) appear as ticket stubs under the title. Click them to see the critics consensus and quotes. TV episode searches use that season's score when RT has one. Scores are saved with each History entry.
 - **Search** understands free text such as `How I Met Your Mother s3e21` or `season 3 episode 21`.
 - **Auto Search / Autofill** reads the active tab: schema.org JSON-LD, Open Graph, Google result knowledge panels, IMDb, Wikipedia, YouTube, the major streaming players and sports sites. It fills in title, season, episode and type. If the tab has nothing usable, it falls back to the last title it detected.
 - **History** stores every search with its summary and clips, so **View** reopens a past search without calling the APIs again. **Full History** scrolls through all of them.
@@ -56,10 +56,11 @@ prevueParty uses Firebase Realtime Database through its REST API, with no SDK or
 - `lib/`: `ai.js` (providers), `youtube.js`, `trakt.js`, `reviews.js` (Rotten Tomatoes), `autofill.js` (page scraping), `party.js` + `firebase.js` (prevueParty), `config.js` (built-in keys), `storage.js`, `media.js`
 - `content/party.js`: runs on every page; shows party invites and syncs the video player
 - `database.rules.json`: Firebase security rules for prevueParty
-- `assets/`: icons and logo exported from Figma; `fonts/`: Poppins and Inter (Latin subset, bundled)
+- `assets/`: `logo.png` (the prevueR mark), `logo-ellipse-dark.svg` (the light disc behind the mark on the dark theme) and `icons.svg`, a sprite of Material Symbols Outlined icons from the connectR brand kit (Apache 2.0), including the party icon (`#i-celebration`)
+- `fonts/`: Poppins SemiBold (wordmark and titles), Mulish (interface) and Inter (numbers), from the connectR brand kit, Latin subset, bundled
 
 ## To confirm before publishing
-- The Rotten Tomatoes RapidAPI key in `lib/config.js` ships with the extension, so anyone can read it, and every user's searches count against its quota. On the BASIC plan the daily quota ran out after a handful of test calls. When that happens, the score badge shows 🍅 – with the reason on hover. Upgrade the plan, or move the call behind a server you control.
+- The Rotten Tomatoes RapidAPI key in `lib/config.js` ships with the extension, so anyone can read it, and every user's searches count against its quota. On the BASIC plan the daily quota ran out after a handful of test calls. When that happens, the score stub reads "Scores unavailable" with the reason on hover. Upgrade the plan, or move the call behind a server you control.
 - Chrome asks users to approve **read and change data on all websites**. The party sync script and Autofill need it on whatever streaming site is open.
 - The FAQ link points to `https://atitaninc.com/prevuer/faq`, which is a placeholder. Change `LINKS.faq` in `popup/popup.js` if the URL differs.
 - Watched uses public Trakt profiles. Private profiles would need Trakt OAuth (device-code flow), which isn't included yet.
