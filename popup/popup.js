@@ -260,7 +260,10 @@ function openPlayer(video) {
     if (e.target === player) closeDialog();
   });
   $(player, '.player-close').addEventListener('click', closeDialog);
-  app.firstElementChild?.appendChild(player);
+  // Mounted on <body>, outside #app: #app is CSS-zoomed to fit the panel, and an iframe inside a
+  // zoomed element gets wrong mouse coordinates, so YouTube never sees the cursor leave and keeps
+  // its controls on screen.
+  document.body.appendChild(player);
   $(player, '.player-close').focus();
 }
 

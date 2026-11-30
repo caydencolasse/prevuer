@@ -642,8 +642,8 @@ kbd {
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* ---------- In-panel YouTube player ---------- */
-.player { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0, 0, 0, 0.88); animation: fade 180ms var(--ease); }
-.player-box { width: min(100%, calc((var(--frame-h, 500px) - 140px) * 16 / 9)); }
+.player { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0, 0, 0, 0.88); animation: fade 180ms var(--ease); }
+.player-box { width: min(100%, calc((100vh - 140px) * 16 / 9)); }
 .player-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .player-title { flex: 1; min-width: 0; font: 600 14px/20px var(--font-ui); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .icon-btn { color: #fff; }
