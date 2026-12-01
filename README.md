@@ -3,7 +3,7 @@ SparkNotes for film &amp; entertainment! Get previews &amp; summaries of your fa
 
 # prevueR: Chrome extension
 
-prevueR previews movies, series, TV episodes, events and sports games. Each search gives you an AI summary plus YouTube trailers and clips. The UI started from the Figma file "prevueR" and has light and dark themes. It was reworked against the UX laws brief (Hick, Fitts, Jakob and the rest) and [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
+prevueR previews movies, series, TV episodes, events and sports games. Each search gives you an AI summary plus YouTube trailers and clips. The UI has light and dark themes and follows the aTitan style guide: near-black and warm off-white grounds, one blue for the primary action, pill buttons, Poppins and Inter. It was reworked against the UX laws brief (Hick, Fitts, Jakob and the rest) and [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
 
 ## Install (developer mode)
 1. Go to `chrome://extensions` and turn on **Developer mode**.
@@ -69,7 +69,7 @@ vueParty uses Firebase Realtime Database through its REST API, with no SDK or bu
 4. Go to **Project settings › Your apps**, add a Web app, and copy `apiKey` and `databaseURL` into `FIREBASE` in `lib/config.js`.
 
 ## Landing page and waitlist (`docs/`)
-`docs/index.html` is the prevueR waitlist page: one self-contained HTML file with its images and fonts beside it. Signups go to a Brevo subscription form, so no API key is in the page.
+`docs/index.html` is the prevueR landing and waitlist page, with three tabs in the header that jump to the Chrome Extension, Mobile App (connectR TV, in design) and For Developers sections. It is one self-contained HTML file with its images and fonts beside it. Signups go to a Brevo subscription form, so no API key is in the page.
 
 1. In Brevo, create a contact list (for example "prevueR waitlist"), then **Contacts › Forms › Create a subscription form** that adds to that list. Turn the form's reCAPTCHA off, since the page posts to it directly.
 2. In the form's **Share › Get HTML code**, copy the URL inside `action="…"` (it looks like `https://xxxx.sibforms.com/serve/MUIF…`) into `brevoFormUrl` near the bottom of `docs/index.html`.
@@ -85,7 +85,7 @@ At launch, set `chromeStoreUrl` (and `githubUrl`) in the same `CONFIG` block: ev
 - `database.rules.json`: Firebase security rules for vueParty
 - `scripts/build-store.mjs`, `keys.private.example.json`: the Chrome Web Store build (see Two builds)
 - `assets/`: `logo.png` (the prevueR mark), `logo-rottentomatoes.png` and `logo-letterboxd.png` (trademarks of their owners, shown only to label where each score comes from), `logo-ellipse-dark.svg` (the light disc behind the mark on the dark theme) and `icons.svg`, a sprite of Material Symbols Outlined icons from the connectR brand kit (Apache 2.0), including the party icon (`#i-celebration`)
-- `fonts/`: Poppins SemiBold (wordmark and titles), Mulish (interface) and Inter (numbers), from the connectR brand kit, Latin subset, bundled
+- `fonts/`: Poppins SemiBold (wordmark and titles) and Inter (everything else), Latin subset, bundled
 
 ## To confirm before publishing
 - Scores are read from the public Rotten Tomatoes and Letterboxd pages, not from an official API. Neither site offers one for this, their terms restrict automated access, and a change to either page can break the score until `lib/reviews.js` is updated. When a score can't be read the stub says so and the rest of the preview still works.
