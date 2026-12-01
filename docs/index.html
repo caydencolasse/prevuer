@@ -172,6 +172,10 @@ section[id] { scroll-margin-top: 76px; }
 .duo + .duo { margin-top: 128px; }
 @media (max-width: 940px) { .duo { grid-template-columns: minmax(0, 1fr); gap: 48px; } .duo--flip > :first-child { order: 0; } .duo + .duo { margin-top: 88px; } }
 
+/* Streaming service marks under History and Watched */
+.svc-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.svc-row img { width: 36px; height: 36px; border-radius: 9px; }
+
 /* Mobile app band */
 .phones { margin-top: 72px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; max-width: 980px; margin-inline: auto; }
 .phone figcaption { margin-top: 24px; text-align: center; }
@@ -313,7 +317,7 @@ code { font: 500 0.92em/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
             <li><span class="n">02</span><div><h3>Critic and fan scores</h3><p>The Rotten Tomatoes critic score and the Letterboxd fan rating, with the critics consensus one click away.</p></div></li>
             <li><span class="n">03</span><div><h3>Trailers and clips</h3><p>The best trailers and clips from YouTube for that title, playing right inside the panel.</p></div></li>
             <li><span class="n">04</span><div><h3>Auto Search</h3><p>Reading about a show on IMDb, Netflix or Google? prevueR fills in the title, season and episode for you.</p></div></li>
-            <li><span class="n">05</span><div><h3>History and Watched</h3><p>Every preview is saved, and anything you mark as watched joins your own list, kept on your device.</p></div></li>
+            <li><span class="n">05</span><div><h3>History and Watched</h3><p>Every preview is saved. Mark anything as watched, on whichever service you saw it, and it joins your own list, kept on your device.</p><ul class="svc-row" aria-label="Streaming services"><li><img src="assets/services/netflix.png" alt="Netflix" width="36" height="36" loading="lazy"></li><li><img src="assets/services/hulu.png" alt="Hulu" width="36" height="36" loading="lazy"></li><li><img src="assets/services/hbomax.png" alt="HBO Max" width="36" height="36" loading="lazy"></li><li><img src="assets/services/disney.png" alt="Disney+" width="36" height="36" loading="lazy"></li><li><img src="assets/services/prime.png" alt="Prime Video" width="36" height="36" loading="lazy"></li><li><img src="assets/services/peacock.png" alt="Peacock" width="36" height="36" loading="lazy"></li><li><img src="assets/services/youtube.png" alt="YouTube" width="36" height="36" loading="lazy"></li><li><img src="assets/services/crunchyroll.png" alt="Crunchyroll" width="36" height="36" loading="lazy"></li><li><img src="assets/services/pluto.png" alt="Pluto TV" width="36" height="36" loading="lazy"></li><li><img src="assets/services/tubi.png" alt="Tubi" width="36" height="36" loading="lazy"></li></ul></div></li>
           </ol>
         </div>
         <div class="frame"><figure class="shot"><picture><source srcset="assets/shot-result-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/shot-result.webp" alt="prevueR preview of Good Will Hunting with a spoiler-free summary, a 97% Rotten Tomatoes critic score, a 4.4 out of 5 Letterboxd fan rating, and trailers." width="380" height="760" loading="lazy"></picture></figure></div>
